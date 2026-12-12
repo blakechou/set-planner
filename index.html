@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>場佈神器｜攝影場景佈光模擬</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💡</text></svg>" />
+</head>
+<body>
+  <header id="topbar">
+    <div class="brand">💡 場佈神器 <span>Set &amp; Light Planner</span></div>
+    <nav>
+      <div class="menu">
+        <button class="tb">📂 檔案 ▾</button>
+        <div class="dropdown">
+          <button data-action="new">🆕 新專案</button>
+          <button data-action="open">📂 開啟專案（.json）</button>
+          <button data-action="save">💾 儲存專案（.json）</button>
+          <hr />
+          <button data-action="export-glb">🧊 匯出 GLB（Blender / C4D）</button>
+        </div>
+      </div>
+      <div class="menu">
+        <button class="tb">📐 範本 ▾</button>
+        <div class="dropdown" id="preset-menu"></div>
+      </div>
+      <button class="tb icon" data-action="undo" title="復原 (⌘Z)">↶</button>
+      <button class="tb icon" data-action="redo" title="重做 (⇧⌘Z)">↷</button>
+      <span class="sep"></span>
+      <button class="tb" data-action="diagram">🗺️ 燈位圖</button>
+      <button class="tb" data-action="gearlist">📋 器材清單</button>
+      <span class="sep"></span>
+      <button class="tb primary" data-action="pathtrace">✨ 物理光追渲染</button>
+      <button class="tb primary2" data-action="ai-render">🤖 AI 寫實渲染</button>
+      <button class="tb icon" data-action="settings" title="設定">⚙️</button>
+      <button class="tb icon" data-action="help" title="說明">❔</button>
+    </nav>
+  </header>
+
+  <div id="layout">
+    <aside id="left">
+      <div class="tabs" id="lib-tabs">
+        <button data-tab="room" class="active">🏠 空間</button>
+        <button data-tab="props">🪑 道具</button>
+        <button data-tab="lights">💡 燈光</button>
+        <button data-tab="cameras">📷 相機</button>
+        <button data-tab="people">🧍 人物</button>
+      </div>
+      <div class="tab-body" id="lib-body"></div>
+    </aside>
+
+    <main id="viewport">
+      <canvas id="main-canvas"></canvas>
+      <div class="vp-toolbar">
+        <div class="group">
+          <button data-view="persp" class="active" title="透視 (1)">🧭 透視</button>
+          <button data-view="top" title="俯視 (2)">⬇️ 俯視</button>
+          <button data-view="camera" title="相機視角 (3)">🎥 相機</button>
+        </div>
+        <div class="group">
+          <button data-gizmo="translate" class="active" title="移動 (W)">✥ 移動</button>
+          <button data-gizmo="rotate" title="旋轉 (E)">⟳ 旋轉</button>
+        </div>
+        <div class="group">
+          <button data-toggle="snap" title="吸附 10cm / 15°">🧲 吸附</button>
+          <button data-toggle="showBeams" title="顯示光束">🔦 光束</button>
+          <button data-toggle="autoHideWalls" title="自動隱藏擋住視線的牆">🧱 剖面</button>
+          <button data-toggle="showGrid" title="地面格線">#</button>
+          <button data-toggle="workLight" title="編輯工作燈（只照亮 3D 編輯視窗，不影響預覽與渲染）">🔆 工作燈</button>
+        </div>
+      </div>
+      <div class="vp-hint">左鍵旋轉・右鍵平移・滾輪縮放｜點選物件後拖曳箭頭移動｜W 移動 E 旋轉 F 聚焦 Del 刪除 ⌘D 複製</div>
+
+      <div id="preview" class="pip">
+        <div class="pip-head">
+          <select id="preview-cam"></select>
+          <div class="pip-tools">
+            <button data-pv="grid" class="active" title="三分構圖線">#</button>
+            <button data-pv="dof" class="active" title="景深模擬">景深</button>
+            <button data-pv="false" title="假色曝光">假色</button>
+            <button data-pv="zebra" title="斑馬紋 95%">斑馬</button>
+            <button data-pv="shot" title="下載這張預覽">⬇︎</button>
+            <button data-pv="size" title="放大/縮小">⤢</button>
+            <button data-pv="hide" title="收合">–</button>
+          </div>
+        </div>
+        <div class="pip-canvas-wrap"><canvas id="preview-canvas"></canvas><div id="false-legend" class="hidden"></div></div>
+        <div class="pip-foot">
+          <div id="pv-info"></div>
+          <canvas id="histogram" width="150" height="56"></canvas>
+        </div>
+      </div>
+      <button id="preview-show" class="hidden">🎥 顯示相機預覽</button>
+    </main>
+
+    <aside id="right">
+      <section class="card" id="meter-card">
+        <h3>📏 測光表 <small>入射式・主體臉部・球面朝向相機</small></h3>
+        <div id="meter"></div>
+      </section>
+      <section class="card" id="outliner-card">
+        <h3>🗂️ 場景物件</h3>
+        <div id="outliner"></div>
+      </section>
+      <section class="card grow" id="inspector-card">
+        <h3 id="inspector-title">屬性</h3>
+        <div id="inspector"></div>
+      </section>
+    </aside>
+  </div>
+
+  <div id="modal-root"></div>
+  <div id="toast"></div>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
