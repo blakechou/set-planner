@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { app } from './core/app.js';
-import { FIXTURES, CAMERA_BODIES, PROP_TYPES, MODIFIERS, shutterLabel } from './data/gear.js';
+import { FIXTURES, CAMERA_BODIES, PROP_TYPES, MODIFIERS, STANDS, DIFFUSION, modifiersFor, shutterLabel } from './data/gear.js';
 import { FLOOR_TYPES, WALL_NAMES } from './objects/room.js';
 import { POSES } from './objects/person.js';
 import { meterReading } from './meter.js';
@@ -48,7 +48,7 @@ export function initUI(actions) {
   A = actions;
   // 範本
   const pm = $('#preset-menu');
-  PRESETS.forEach(p => pm.append(h('button', { onclick: () => { if (confirm(`載入範本「${p.name}」？目前場景會被取代（可用復原找回）。`)) { A.loadProject(p.build()); A.commit(); toast('已載入範本：' + p.name); } } }, p.name, h('small', {}, p.desc))));
+  [...PRESETS].sort((a, b) => (b.id === 'empty') - (a.id === 'empty')).forEach(p => pm.append(h('button', { onclick: () => { if (confirm(`載入範本「${p.name}」？目前場景會被取代（可用復原找回）。`)) { A.loadProject(p.build()); A.commit(); toast('已載入範本：' + p.name); } } }, p.name, h('small', {}, p.desc))));
 
   document.querySelectorAll('[data-action]').forEach(b => b.addEventListener('click', () => doAction(b.dataset.action)));
   document.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => A.setViewMode(b.dataset.view)));
@@ -123,8 +123,16 @@ function renderLibrary(tab) {
   if (tab === 'lights') {
     const rent = Object.entries(FIXTURES).filter(([, v]) => v.inRental);
     const gen = Object.entries(FIXTURES).filter(([, v]) => !v.inRental);
-    const item = ([k, v]) => h('button', { class: 'lib-item wide', onclick: () => addLight(k) }, h('span', { class: 'ico' }, v.flash ? '⚡' : v.sun ? '☀️' : v.kind === 'bulb' ? '💡' : v.kind === 'panel' ? '🟧' : '🔦'),
-      h('span', {}, v.name, h('span', { class: 'sub' }, v.flash ? `閃燈 GN${v.gn}` : v.sun ? '平行光' : `${v.watts}W・${v.cct[0] === v.cct[1] ? v.cct[0] + 'K' : v.cct[0] + '–' + v.cct[1] + 'K'}${v.rgb ? '・RGB' : ''}・1m ${v.lux1m.toLocaleString()} lux`)));
+    const item = ([k, v]) => h('button', { class: 'lib-item wide', onclick: () => addLight(k) }, h('span', { class: 'ico' }, v.flash ? '⚡' : v.sun ? '☀️' : v.kind === 'bulb' ? '💡' : v.kind === 'panel' ? '🟧' : v.kind === 'tube' ? '📏' : '🔦'),
+      h('span', {}, v.name, h('span', { class: 'sub' }, v.flash ? `閃燈 GN${v.gn}` : v.sun ? '平行光' : `${v.kind === 'tube' ? v.tubeLen * 100 + 'cm・' : ''}${v.watts}W・${v.cct[0] === v.cct[1] ? v.cct[0] + 'K' : v.cct[0] + '–' + v.cct[1] + 'K'}${v.rgb ? '・RGB' : ''}・1m ${v.lux1m.toLocaleString()} lux`)));
+    const combos = [
+      ['🔦', 'Spotlight 投影燈', '600D＋Aputure Spotlight，硬邊光斑／Gobo', 'aputure-600d', { modifier: 'spotlight', beam: 26 }],
+      ['☁️', '大 Lightdome 主光', '300c＋大 Lightdome，可選柔光布／蜂巢', 'aputure-300c', { modifier: 'dome-l' }],
+      ['🎯', '菲涅耳聚光', '120d＋CF4 菲涅耳，可調聚散', 'aputure-120d2', { modifier: 'fresnel', beam: 30 }],
+      ['📏', '燈棒（PT4c 120cm）', '全彩燈棒，輪廓光／入鏡造型', 'amaran-pt4c', {}]
+    ];
+    body.append(h('div', { class: 'lib-group' }, h('h4', {}, '常用組合'), h('div', { class: 'lib-grid' },
+      combos.map(([ico, n, sub, fx, pr]) => h('button', { class: 'lib-item wide', onclick: () => addLight(fx, pr) }, h('span', { class: 'ico' }, ico), h('span', {}, n, h('span', { class: 'sub' }, sub)))))));
     body.append(h('div', { class: 'lib-group' }, h('h4', {}, '★ SAT 租借清單燈具'), h('div', { class: 'lib-grid' }, rent.map(item))));
     body.append(h('div', { class: 'lib-group' }, h('h4', {}, '通用燈具'), h('div', { class: 'lib-grid' }, gen.map(item))));
     body.append(h('div', { class: 'lib-group' }, h('h4', {}, '控光配件（在燈光屬性中切換）'),
@@ -156,7 +164,53 @@ function subjectFloorPos() {
   const s = app.subject; return s ? s.root.position.clone() : new THREE.Vector3(0, 0, 0);
 }
 
-function addLight(fixtureId) {
+function defaultModifier(fx) {
+  return fx.flash && !fx.studio ? 'flash-head' : fx.mount === 'none' ? 'none' : fx.watts >= 300 || fx.studio ? 'dome-l' : 'reflector';
+}
+
+/** 點選燈具 → 先跳出視窗選控光配件、燈架、延伸桿 */
+function addLight(fixtureId, preset = {}) {
+  const fx = FIXTURES[fixtureId];
+  if (fx.sun) return placeLight(fixtureId, { modifier: 'none' });
+  const st = {
+    modifier: preset.modifier || defaultModifier(fx), beam: preset.beam, diffusion: 'double', grid: false,
+    stand: fx.kind === 'bulb' || fx.kind === 'panel' || (fx.flash && !fx.studio) ? 'none' : fx.watts >= 300 ? 'cstand' : 'light',
+    boom: false, boomLen: 1.0, tubeOrient: 'v'
+  };
+  const body = h('div', { class: 'add-light' });
+  const opt = (group, value, label, sub, star) => h('button', { class: 'choice' + (st[group] === value ? ' on' : ''), onclick: () => { st[group] = value; if (group === 'boom' && value && st.stand !== 'cstand') st.stand = 'cstand'; render(); } }, h('b', {}, (star ? '★ ' : '') + label), sub ? h('small', {}, sub) : null);
+  const render = () => {
+    body.innerHTML = '';
+    const mods = modifiersFor(fixtureId);
+    if (mods.length > 1) {
+      body.append(h('h4', {}, '控光配件'), h('div', { class: 'choices' }, mods.map(k => opt('modifier', k, MODIFIERS[k].name, MODIFIERS[k].note || '', MODIFIERS[k].inRental))));
+    }
+    const mod = MODIFIERS[st.modifier];
+    if (mod?.shape === 'dome') {
+      body.append(h('h4', {}, 'Lightdome 配件'),
+        h('div', { class: 'choices' }, Object.entries(DIFFUSION).map(([k, v]) => opt('diffusion', k, v.name))),
+        h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: st.grid, onchange: e => { st.grid = e.target.checked; } }), ' 加蜂巢網格（40°，光比較集中、不灑到背景）'));
+    }
+    if (mod?.beamOptions) body.append(h('h4', {}, '投影鏡角度'), h('div', { class: 'choices' }, mod.beamOptions.map(b => h('button', { class: 'choice' + (+st.beam === b ? ' on' : ''), onclick: () => { st.beam = b; render(); } }, h('b', {}, b + '°')))));
+    if (fx.kind === 'tube') body.append(h('h4', {}, '燈棒方向'), h('div', { class: 'choices' }, opt('tubeOrient', 'v', '直立'), opt('tubeOrient', 'h', '橫放')));
+    body.append(h('h4', {}, '燈架'), h('div', { class: 'choices' }, Object.entries(STANDS).map(([k, v]) => opt('stand', k, v.name, `最高約 ${v.maxH > 10 ? '—' : v.maxH + ' m'}`, v.inRental))));
+    if (st.stand !== 'none') {
+      body.append(h('h4', {}, '延伸桿'), h('div', { class: 'choices' }, opt('boom', false, '不用'), opt('boom', true, '加延伸桿', '燈頭伸到人物上方／前方，燈架不入鏡（會自動改用 C-Stand）', true)));
+      if (st.boom) {
+        const val = h('span', { class: 'val' }, st.boomLen + ' m');
+        body.append(h('div', { class: 'field' }, h('label', {}, '延伸長度', val), h('input', { type: 'range', min: 0.3, max: 2, step: 0.05, value: st.boomLen, oninput: e => { st.boomLen = +e.target.value; val.textContent = st.boomLen + ' m'; } })));
+      }
+    }
+  };
+  render();
+  const m = modal(`💡 新增 ${fx.name}`, body, {
+    small: true,
+    foot: [h('span', { class: 'grow' }, '之後都能在右側屬性面板再修改'), h('button', { class: 'btn', onclick: () => m.close() }, '取消'),
+      h('button', { class: 'btn primary', onclick: () => { m.close(); placeLight(fixtureId, st); } }, '加入場景')]
+  });
+}
+
+function placeLight(fixtureId, opts) {
   const fx = FIXTURES[fixtureId];
   const n = app.entities.filter(e => e.type === 'light').length;
   const center = subjectFloorPos();
@@ -165,11 +219,13 @@ function addLight(fixtureId) {
   const angle = [-45, 45, 135, -135, 90, -90][n % 6] * Math.PI / 180;
   const dir = camDir.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), angle);
   const dist = fx.sun ? 6 : fx.kind === 'panel' || fx.kind === 'bulb' ? 1.0 : 2.0;
-  const pos = center.clone().add(dir.multiplyScalar(dist)); pos.y = fx.sun ? 6 : fx.kind === 'bulb' || fx.kind === 'panel' ? 1.2 : 2.1;
-  const modifier = fx.flash && !fx.studio ? 'flash-head' : fx.mount === 'none' ? 'none' : fx.watts >= 300 || fx.studio ? 'dome-l' : 'reflector';
-  const ent = A.addEntity('light', { name: fx.name, params: { fixture: fixtureId, modifier, cct: fx.cct[1] >= 5600 && fx.cct[0] <= 5600 ? 5600 : fx.cct[0], dimmer: 50 }, transform: { p: pos.toArray(), r: [0, 0, 0] } });
+  const pos = center.clone().add(dir.multiplyScalar(dist)); pos.y = fx.sun ? 6 : fx.kind === 'bulb' || fx.kind === 'panel' ? 1.2 : opts.stand === 'low' ? 0.5 : 2.1;
+  if (opts.boom) pos.y = 2.4;
+  const params = { fixture: fixtureId, cct: fx.cct[1] >= 5600 && fx.cct[0] <= 5600 ? 5600 : fx.cct[0], dimmer: 50, ...opts };
+  if (params.beam === undefined) delete params.beam;
+  const ent = A.addEntity('light', { name: fx.name, params, transform: { p: pos.toArray(), r: [0, 0, 0] } });
   const s = app.subject; if (s) { ent.aimAt(s.getEyePosition()); }
-  ent.build(); A.commit(); refreshInspector();
+  ent.build(); A.clampToRoom?.(ent); A.commit(); refreshInspector();
 }
 
 function addProp(kind) {
@@ -300,11 +356,12 @@ export function refreshOutliner() {
   const order = { camera: 0, person: 1, light: 2, prop: 3 };
   [...app.entities].sort((a, b) => order[a.type] - order[b.type]).forEach(e => {
     const off = e.type === 'light' && !e.params.on;
-    const row = h('div', { class: 'ol-item' + (app.selected === e ? ' sel' : '') + (off ? ' off' : ''), onclick: () => A.selectEntity(e) },
+    const row = h('div', { class: 'ol-item' + (app.selected === e ? ' sel' : '') + (off ? ' off' : ''), onclick: () => A.selectEntity(e), ondblclick: () => { A.selectEntity(e); A.showInspector(); } },
       h('span', {}, ICON[e.type]),
       e.type === 'light' ? h('span', { class: 'dot', style: { background: e.colorCss() } }) : null,
       h('span', { class: 'nm' }, e.name + (e.type === 'camera' && app.activeCamera === e ? ' 🎥' : '')),
       e.type === 'light' ? h('button', { class: 'btn', title: '開/關', onclick: ev => { ev.stopPropagation(); A.setParam(e, 'on', !e.params.on); A.commit(); refreshOutliner(); refreshInspector(); } }, e.params.on ? '💡' : '⚫') : null,
+      h('button', { class: 'btn lock' + (e.locked ? ' on' : ''), title: e.locked ? '已鎖定位置（點一下解鎖）' : '鎖定位置，避免誤點拖動', onclick: ev => { ev.stopPropagation(); A.setLocked(e, !e.locked); } }, e.locked ? '🔒' : '🔓'),
       h('button', { class: 'btn', title: '刪除', onclick: ev => { ev.stopPropagation(); A.removeEntity(e); } }, '🗑'));
     el.append(row);
   });
@@ -323,9 +380,11 @@ export function refreshInspector() {
     return;
   }
   el.append(h('div', { class: 'inspector-actions' },
+    h('button', { class: 'btn' + (ent.locked ? ' primary' : ''), title: '快捷鍵 L', onclick: () => A.setLocked(ent, !ent.locked) }, ent.locked ? '🔒 已鎖定' : '🔓 鎖定位置'),
     h('button', { class: 'btn', onclick: () => A.duplicateEntity(ent) }, '⧉ 複製'),
     h('button', { class: 'btn', onclick: () => A.focusSelected() }, '🔍 聚焦'),
     h('button', { class: 'btn danger', onclick: () => A.removeEntity(ent) }, '🗑 刪除')));
+  if (ent.locked) el.append(h('div', { class: 'field info' }, '🔒 位置已鎖定：場景中單擊會略過它（雙擊仍可選取看數值），參數仍可調整。'));
   for (const f of ent.getSchema()) el.append(renderField(ent, f));
 }
 
@@ -347,7 +406,7 @@ function refreshInspectorValues() {
   });
 }
 
-const STRUCTURAL = new Set(['fixture', 'modifier', 'rgbMode', 'lens', 'body', 'focusMode', 'pose', 'top', 'shape', 'standee', 'kind', 'grid', 'surface', 'on']);
+const STRUCTURAL = new Set(['fixture', 'modifier', 'rgbMode', 'lens', 'body', 'focusMode', 'pose', 'top', 'shape', 'standee', 'kind', 'grid', 'surface', 'on', 'stand', 'boom', 'diffusion', 'tubeOrient']);
 
 function renderField(ent, f) {
   const commitAndMaybeRefresh = (key) => { A.commit(); if (STRUCTURAL.has(key) || ent.type === 'camera') refreshInspector(); refreshOutliner(); };
@@ -438,6 +497,7 @@ export function refreshMeter() {
   const m = meterReading();
   updatePreviewInfo(m);
   if (!m) { el.innerHTML = '<div class="empty">需要至少一台相機與一位人物才能測光。</div>'; return; }
+  if (m.total < 1) { el.innerHTML = '<div class="empty">臉上還沒有光。從左側「💡 燈光」加入燈具，測光表就會給出建議光圈。</div>'; return; }
   const cls = Math.abs(m.diff) <= 0.34 ? 'ok' : m.diff > 0 ? 'over' : 'under';
   const txt = Math.abs(m.diff) <= 0.34 ? '曝光正確' : `${m.diff > 0 ? '過曝' : '欠曝'} ${Math.abs(m.diff).toFixed(1)} 檔`;
   const ratioStops = isFinite(m.ratio) ? Math.log2(m.ratio) : Infinity;
@@ -539,12 +599,12 @@ function updatePreviewInfo(m) {
 function openHelp() {
   modal('使用說明', h('div', { class: 'help' },
     h('h4', {}, '1. 建立空間'), h('p', {}, '左側「空間」輸入寬、深、挑高；上傳現場照片可貼到牆面，或用 AI 估算尺寸（需在 ⚙️ 設定 API 金鑰）。'),
-    h('h4', {}, '2. 擺放'), h('p', {}, '從左側加入道具、燈光、相機、人物。點選物件後拖曳箭頭移動（W）或旋轉（E），右側調整詳細參數。俯視模式（2）適合排平面位置。'),
+    h('h4', {}, '2. 擺放'), h('p', {}, '從左側加入道具、燈光、相機、人物。點選物件後拖曳箭頭移動（W）或旋轉（E）；雙擊物件會把右側參數面板捲到眼前。物件碰到地板、牆面會卡住，靠牆 5cm 內自動貼齊。擺好後按 🔒（或 L）鎖定位置，之後單擊會略過它、不會誤拖。按住空白鍵拖曳可平移畫面。新增燈具時可選控光配件、燈架（黑腳／C-Stand）與延伸桿。'),
     h('h4', {}, '3. 佈光'), h('p', {}, '燈具資料取自 SAT 租借系統（★）。可換控光配件（大/小 Lightdome、Spotlight、菲涅耳、燈籠、四頁…），調亮度、色溫、G/M、RGB，以及閃燈出力/變焦。光線遵守平方反比與光束角；柔光罩越大、陰影越軟。反光板會依照到的光自動計算反彈。'),
     h('h4', {}, '4. 測光與曝光'), h('p', {}, '右上測光表模擬入射式測光表（球面朝向相機），顯示臉部照度、建議光圈、每顆燈的貢獻與光比。相機預覽套用你設定的光圈/快門/ISO/ND/白平衡，可開假色、斑馬紋、直方圖檢查曝光，並模擬真實景深。'),
     h('h4', {}, '5. 渲染'), h('p', {}, '✨ 物理光追渲染：在瀏覽器用 GPU 路徑追蹤，計算真實的軟陰影、多次反彈與景深（需支援 WebGPU 的 Chrome/Edge）。🤖 AI 寫實渲染：把預覽畫面＋燈光/相機/人物描述送到 OpenAI 或 Gemini 生成照片級成品（需自備 API 金鑰），也可一鍵複製提示詞到 ChatGPT 免費使用。'),
     h('h4', {}, '6. 交付'), h('p', {}, '🗺️ 燈位圖：自動產生俯視燈位圖（含燈具、配件、亮度、色溫、距離）下載 PNG；📋 器材清單：彙整要借的器材；也可匯出 GLB 到 Blender 繼續精修。'),
-    h('h4', {}, '快捷鍵'), h('p', {}, h('span', { class: 'kbd' }, 'W'), ' 移動　', h('span', { class: 'kbd' }, 'E'), ' 旋轉　', h('span', { class: 'kbd' }, 'F'), ' 聚焦　', h('span', { class: 'kbd' }, 'Del'), ' 刪除　', h('span', { class: 'kbd' }, '⌘D'), ' 複製　', h('span', { class: 'kbd' }, '⌘Z'), ' 復原　', h('span', { class: 'kbd' }, '1/2/3'), ' 透視/俯視/相機'),
+    h('h4', {}, '快捷鍵'), h('p', {}, h('span', { class: 'kbd' }, 'W'), ' 移動　', h('span', { class: 'kbd' }, 'E'), ' 旋轉　', h('span', { class: 'kbd' }, 'L'), ' 鎖定　', h('span', { class: 'kbd' }, '空白鍵'), '＋拖曳 平移　', h('span', { class: 'kbd' }, 'F'), ' 聚焦　', h('span', { class: 'kbd' }, 'Del'), ' 刪除　', h('span', { class: 'kbd' }, '⌘D'), ' 複製　', h('span', { class: 'kbd' }, '⌘Z'), ' 復原　', h('span', { class: 'kbd' }, '1/2/3'), ' 透視/俯視/相機'),
     h('p', { class: 'note' }, '所有資料只存在你的瀏覽器（自動儲存）。API 金鑰僅存在本機，直接從瀏覽器呼叫 AI 服務。')
   ), { small: true });
 }

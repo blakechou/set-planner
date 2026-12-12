@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { MODIFIERS, FLASH_GN_ZOOM } from '../data/gear.js';
+import { MODIFIERS, FLASH_GN_ZOOM, DIFFUSION } from '../data/gear.js';
 
 // ---------- 色溫 ----------
 // Tanner Helland 近似，回傳 sRGB 0-1
@@ -74,6 +74,13 @@ export function computeLightOutput(fixture, p, shutter = 1 / 125) {
   // 決定中心光強時使用的光束角：網格/四頁只「切掉」離軸光，不會讓中心變亮
   let intensityBeam = mod.intensityBeam ?? beam;
   let gridLoss = 1;
+  let size = mod.size;
+  // Lightdome 柔光布：拿掉柔光布 → 更亮、發光面變小（光變硬）
+  if (mod.shape === 'dome') {
+    const df = DIFFUSION[p.diffusion] || DIFFUSION.double;
+    eff *= df.eff; size *= df.sizeK; beam *= df.beamK; intensityBeam *= df.beamK;
+  }
+  if (fixture.kind === 'tube') size = fixture.tubeLen * 0.5;
   if (p.grid && mod.grid) { beam = mod.grid.beam; gridLoss = 0.8; }
   if (fixture.beam && mod.shape === 'none') beam = fixture.beam;
   if (fixture.omni) beam = 360;
@@ -92,7 +99,7 @@ export function computeLightOutput(fixture, p, shutter = 1 / 125) {
       beam = Math.min(100, 2 * THREE.MathUtils.radToDeg(Math.atan(21 / zoom)) * 1.15);
       cd = gn * gn * 2.5 * powerFrac / shutter;
     }
-    return { cd, beam, size: mod.size, eff };
+    return { cd, beam, size, eff };
   }
   if (fixture.sun) {
     return { lux: (p.sunLux ?? fixture.sunLux) * dim, beam: 0, size: 0 };
@@ -104,7 +111,7 @@ export function computeLightOutput(fixture, p, shutter = 1 / 125) {
   else cd = base * eff * solidAngle(55) / solidAngle(intensityBeam) * gridLoss;
   // RGB 飽和色會掉亮度
   if (p.rgbMode) cd *= 0.55 + 0.45 * (1 - (p.sat ?? 1));
-  return { cd: cd * dim, beam, size: mod.size, eff };
+  return { cd: cd * dim, beam, size, eff };
 }
 
 // ---------- 曝光 ----------

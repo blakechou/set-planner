@@ -48,6 +48,16 @@ export const FIXTURES = {
     note: '機頂閃燈 GN60(ISO100, 200mm)，同步速度上限約 1/250'
   },
   // 通用（非租借清單內，方便規劃）
+  'amaran-pt4c': {
+    name: 'Amaran PT4c 燈棒 120cm（通用）', inRental: false, kind: 'tube', mount: 'none', tubeLen: 1.2,
+    watts: 50, lux1m: 1500, cct: [2500, 7500], rgb: true, beam: 160,
+    note: '全彩燈棒，做輪廓光、背景色光、入鏡造型燈；可直立或橫放'
+  },
+  'amaran-pt2c': {
+    name: 'Amaran PT2c 燈棒 60cm（通用）', inRental: false, kind: 'tube', mount: 'none', tubeLen: 0.6,
+    watts: 25, lux1m: 750, cct: [2500, 7500], rgb: true, beam: 160,
+    note: '短燈棒，藏在場景裡做色光點綴'
+  },
   'generic-strobe': {
     name: '棚燈閃光燈 600Ws（通用）', inRental: false, kind: 'flash', mount: 'bowens',
     gn: 87, cct: [5600, 5600], rgb: false, flash: true, studio: true,
@@ -85,6 +95,20 @@ export function modifiersFor(fixtureId) {
   return Object.keys(MODIFIERS).filter(k => MODIFIERS[k].mounts.includes(f.mount));
 }
 
+// 燈架
+export const STANDS = {
+  light: { name: '黑腳（燈架）', inRental: true, maxH: 3.0 },
+  cstand: { name: 'Kupo C-Stand', inRental: true, maxH: 3.3 },
+  low: { name: '矮腳／地燈座', inRental: false, maxH: 0.6 },
+  none: { name: '不用燈架（手持／吊掛／放地上）', inRental: false, maxH: 99 }
+};
+// Lightdome 柔光布
+export const DIFFUSION = {
+  double: { name: '內＋外層柔光布（最柔）', eff: 1, sizeK: 1, beamK: 1 },
+  outer: { name: '只有外層柔光布', eff: 1.3, sizeK: 1, beamK: 0.95 },
+  none: { name: '不加柔光布（銀色反射，較硬）', eff: 2.1, sizeK: 0.35, beamK: 0.7 }
+};
+
 // 閃燈 GN 隨變焦（TT685 類，ISO100，m）
 export const FLASH_GN_ZOOM = [[24, 28], [35, 36], [50, 42], [85, 50], [105, 54], [200, 60]];
 
@@ -102,6 +126,7 @@ export const LENSES = {
   'tamron-35-150': { name: 'Tamron 35-150mm F2-2.8', inRental: true, zoom: [35, 150], maxF: f => f <= 35 ? 2 : f >= 150 ? 2.8 : (f < 50 ? 2.2 : f < 80 ? 2.5 : 2.8), minF: 16, mfd: 0.33 },
   'sony-18-105': { name: 'Sony 18-105mm F4', inRental: true, zoom: [18, 105], maxF: () => 4, minF: 22, mfd: 0.45 },
   'sony-90-macro': { name: 'Sony 90mm F2.8 Macro', inRental: true, zoom: [90, 90], maxF: () => 2.8, minF: 22, mfd: 0.28 },
+  'tamron-28-75': { name: 'Tamron 28-75mm F2.8 G2', zoom: [28, 75], maxF: () => 2.8, minF: 22, mfd: 0.18 },
   'p24': { name: '24mm F1.4（通用）', zoom: [24, 24], maxF: () => 1.4, minF: 16, mfd: 0.24 },
   'p35': { name: '35mm F1.4（通用）', zoom: [35, 35], maxF: () => 1.4, minF: 16, mfd: 0.27 },
   'p50': { name: '50mm F1.2（通用）', zoom: [50, 50], maxF: () => 1.2, minF: 16, mfd: 0.4 },

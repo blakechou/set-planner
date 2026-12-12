@@ -131,11 +131,12 @@ export function buildPrompt(extra = '') {
     const g = lightGeometry(l); if (!g) continue;
     const c = clock(g.az);
     const mod = l.modifier;
-    const quality = l.fixture.sun ? 'hard directional sunlight with crisp shadows' : mod.size >= 0.8 ? 'large soft source, soft wrapping shadows with gradual falloff' : mod.size >= 0.45 ? 'medium soft source, soft-edged shadows' : mod.shape === 'spotlight' ? 'hard focused spot with a crisp-edged pool of light' : mod.shape === 'fresnel' ? 'focused fresnel beam, fairly hard shadows' : 'small hard source with defined shadows';
+    const sz = l.output?.size ?? mod.size;
+    const quality = l.fixture.sun ? 'hard directional sunlight with crisp shadows' : l.fixture.kind === 'tube' ? 'long thin LED tube, soft-edged linear highlight' : sz >= 0.8 ? 'large soft source, soft wrapping shadows with gradual falloff' : sz >= 0.45 ? 'medium soft source, soft-edged shadows' : mod.shape === 'spotlight' ? 'hard focused spot with a crisp-edged pool of light' : mod.shape === 'fresnel' ? 'focused fresnel beam, fairly hard shadows' : 'small hard source with defined shadows';
     const row = m?.rows?.find(r => r.light === l);
     const rel = row && key && row.lux > 0 ? (row === key ? 'KEY LIGHT' : `${Math.log2(row.lux / key.lux).toFixed(1)} stops relative to key`) : 'does not hit the face directly (background/accent)';
     const col = l.params.rgbMode ? `colored light, hue ${l.params.hue}° (${new THREE.Color().setHSL(l.params.hue / 360, l.params.sat, 0.5).getHexString()}), saturation ${Math.round(l.params.sat * 100)}%` : `${l.params.cct}K${l.params.cct < p.wb - 600 ? ' (renders warm/orange against the camera WB)' : l.params.cct > p.wb + 600 ? ' (renders cool/blue against the camera WB)' : ' (neutral)'}`;
-    lines.push(`- ${l.name}: ${l.fixture.name} with ${l.fixture.sun ? 'no modifier' : mod.name.replace(/（.*?）/g, '')}; ${c.pos}, ${Math.round(g.elev)}° ${g.elev >= 0 ? 'above' : 'below'} eye level, ${g.dist.toFixed(1)} m from the face; ${quality}; ${col}; ${rel}.`);
+    lines.push(`- ${l.name}: ${l.fixture.name} with ${l.fixture.sun ? 'no modifier' : mod.name.replace(/（.*?）/g, '')}${mod.shape === 'dome' ? (l.params.diffusion === 'none' ? ' (no diffusion, specular)' : '') + (l.params.grid ? ' + honeycomb grid' : '') : ''}; ${c.pos}, ${Math.round(g.elev)}° ${g.elev >= 0 ? 'above' : 'below'} eye level, ${g.dist.toFixed(1)} m from the face; ${quality}; ${col}; ${rel}.`);
   }
   for (const pr of app.entities.filter(e => e.type === 'prop' && e.bounce && e.bounceE > 5)) {
     const g = lightGeometry({ root: pr.root, getEmitter: null });

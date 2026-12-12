@@ -189,7 +189,10 @@ export function gearList() {
     if (e.type === 'light') {
       const f = e.fixture; add(f.name, 1, f.inRental, f.flash ? '附電池' : '');
       if (!f.sun && e.modifier && !['reflector', 'none', 'flash-head', 'bare'].includes(e.params.modifier)) add(MODIFIERS[e.params.modifier].name.replace('Aputure ', 'Aputure '), 1, !!MODIFIERS[e.params.modifier].inRental);
-      if (!f.sun && f.kind !== 'bulb' && f.kind !== 'panel') { if (e.root.position.y > 2.2 || (e.modifier?.size || 0) > 0.8) cstands++; else stands++; }
+      const st = e.params.stand || 'light';
+      if (!f.sun && st === 'cstand') cstands++; else if (!f.sun && st === 'light') stands++; else if (!f.sun && st === 'low') add('矮腳／地燈座', 1, false);
+      if (!f.sun && e.params.boom) { add('延伸桿', 1, true, `伸出約 ${e.params.boomLen} m，尾端要掛沙袋`); add('沙袋 (5kg)', 1, true, '延伸桿配重'); }
+      if (e.modifier?.shape === 'dome' && e.params.grid) add(MODIFIERS[e.params.modifier].name.replace(/（.*?）/, '') + ' 蜂巢網格', 1, true);
       if (f.watts >= 120) power++;
     }
     if (e.type === 'camera') { add(e.bodyData.name, 1, e.bodyData.inRental); add(e.lensData.name, 1, !!e.lensData.inRental); add(e.root.position.y > 0.3 ? 'Teris TS-N6CF 油壓腳' : 'Teris TS-1060AL 矮腳', 1, true); }

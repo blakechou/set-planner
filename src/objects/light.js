@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { PhysicalSpotLight } from 'three-gpu-pathtracer';
 import { Entity, mat, markHelper } from '../core/entity.js';
 import { app } from '../core/app.js';
-import { FIXTURES, MODIFIERS, modifiersFor } from '../data/gear.js';
+import { FIXTURES, MODIFIERS, modifiersFor, STANDS, DIFFUSION } from '../data/gear.js';
 import { computeLightOutput, lightColor, round, kelvinCss } from '../utils/photo.js';
 
 const DEFAULTS = {
@@ -22,7 +22,12 @@ const DEFAULTS = {
   zoom: 50,
   sunLux: 30000,
   castShadow: true,
-  tilt: 15
+  tilt: 15,
+  diffusion: 'double',
+  stand: 'light',
+  boom: false,
+  boomLen: 1.0,
+  tubeOrient: 'v'
 };
 
 const FLASH_POWERS = ['1/1', '1/2', '1/4', '1/8', '1/16', '1/32', '1/64', '1/128'];
@@ -149,6 +154,14 @@ export class LightEntity extends Entity {
       add(new THREE.PlaneGeometry(0.06, 0.06), em, [0, 0, 0.001]);
       return 0.002;
     }
+    if (fx.kind === 'tube') {
+      const L = fx.tubeLen;
+      const rot = this.params.tubeOrient === 'h' ? [0, 0, Math.PI / 2] : null;
+      add(new THREE.CylinderGeometry(0.018, 0.018, L, 16), em, null, rot);
+      const cap = darkMetal();
+      [-1, 1].forEach(s => add(new THREE.CylinderGeometry(0.021, 0.021, 0.04, 12), cap, this.params.tubeOrient === 'h' ? [s * L / 2, 0, 0] : [0, s * L / 2, 0], rot));
+      return 0.0;
+    }
     if (fx.kind === 'flash' && !fx.studio) {
       add(new THREE.BoxGeometry(0.075, 0.045, 0.07), darkMetal(), [0, 0, -0.035]);
       add(new THREE.PlaneGeometry(0.065, 0.035), em, [0, 0, 0.001]);
@@ -194,8 +207,17 @@ export class LightEntity extends Entity {
         front = 0.125; break;
       case 'dome': {
         const d = mod.depth || 0.5;
-        add(new THREE.CylinderGeometry(s / 2, 0.08, d, 16, 1, true), mat(0x111111, { roughness: 0.9, side: THREE.DoubleSide }), [0, 0, d / 2], [-Math.PI / 2, 0, 0]);
-        add(new THREE.CircleGeometry(s / 2 * 0.98, 16), em, [0, 0, d]);
+        const diff = this.params.diffusion || 'double';
+        if (diff === 'none') {
+          // 沒柔光布：看得到銀色內襯與燈泡
+          const shell = add(new THREE.CylinderGeometry(s / 2, 0.08, d, 16, 1, true), mat(0x111111, { roughness: 0.9 }), [0, 0, d / 2], [-Math.PI / 2, 0, 0]);
+          shell.material.side = THREE.FrontSide;
+          add(new THREE.CylinderGeometry(s / 2 * 0.99, 0.079, d * 0.99, 16, 1, true), mat(0xd8dde2, { metalness: 0.85, roughness: 0.3, side: THREE.BackSide }), [0, 0, d / 2], [-Math.PI / 2, 0, 0]);
+          add(new THREE.CircleGeometry(0.05, 20), em, [0, 0, 0.02]);
+        } else {
+          add(new THREE.CylinderGeometry(s / 2, 0.08, d, 16, 1, true), mat(0x111111, { roughness: 0.9, side: THREE.DoubleSide }), [0, 0, d / 2], [-Math.PI / 2, 0, 0]);
+          add(new THREE.CircleGeometry(s / 2 * 0.98, 16), em, [0, 0, d]);
+        }
         if (this.params.grid) {
           const gridM = new THREE.MeshStandardMaterial({ color: 0x0a0a0a, transparent: true, opacity: 0.6, side: THREE.DoubleSide });
           add(new THREE.CircleGeometry(s / 2, 16), gridM, [0, 0, d + 0.01]);
@@ -219,23 +241,56 @@ export class LightEntity extends Entity {
   }
 
   updateStand() {
+    const p = this.params;
     const h = this.root.position.y;
-    if (Math.abs(h - this._lastH) < 1e-4) return;
-    this._lastH = h;
+    const key = `${h.toFixed(4)}|${p.stand}|${p.boom}|${p.boomLen}`;
+    if (key === this._lastH) return;
+    this._lastH = key;
     this.clearChildren(this.stand);
     this.stand.userData.keep = true;
     const fx = this.fixture;
-    if (fx.sun || h < 0.15) return;
+    if (fx.sun || p.stand === 'none' || h < 0.12) return;
     const m = darkMetal();
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.018, h - 0.05, 8), m);
-    pole.position.y = -(h - 0.05) / 2 - 0.05;
-    this.stand.add(pole);
+    const V = (x, y, z) => new THREE.Vector3(x, y, z);
+    const rod = (a, b, r, mm = m) => {
+      const dir = b.clone().sub(a); const len = dir.length(); if (len < 1e-3) return;
+      const o = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, 8), mm);
+      o.position.copy(a).add(b).multiplyScalar(0.5);
+      o.quaternion.setFromUnitVectors(V(0, 1, 0), dir.normalize());
+      o.userData.lightGear = true;
+      this.stand.add(o);
+    };
+    const bz = p.boom ? -Math.max(0.3, p.boomLen) : 0; // 有延伸桿時燈架退到燈後方
+    const topY = p.boom ? 0.1 : -0.05;
+    // 立柱
+    rod(V(0, -h, bz), V(0, topY, bz), p.stand === 'cstand' ? 0.017 : 0.014);
+    // 腳
     for (let i = 0; i < 3; i++) {
-      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.55, 6), m);
-      const a = i * Math.PI * 2 / 3;
-      leg.position.set(Math.cos(a) * 0.2, -h + 0.18, Math.sin(a) * 0.2);
-      leg.rotation.set(Math.sin(a) * 0.9, 0, -Math.cos(a) * 0.9);
-      this.stand.add(leg);
+      const a = i * Math.PI * 2 / 3 + (p.boom ? Math.PI / 6 : 0);
+      if (p.stand === 'cstand') {
+        // C-Stand 烏龜腳：三支高低錯開、近乎水平的腳
+        const y0 = -h + 0.07 + i * 0.06;
+        rod(V(0, y0, bz), V(Math.cos(a) * 0.5, -h + 0.015 + i * 0.01, bz + Math.sin(a) * 0.5), 0.011);
+      } else if (p.stand === 'low') {
+        rod(V(0, -h + 0.12, bz), V(Math.cos(a) * 0.26, -h + 0.01, bz + Math.sin(a) * 0.26), 0.01);
+      } else {
+        rod(V(0, -h + Math.min(0.55, h * 0.5), bz), V(Math.cos(a) * 0.42, -h + 0.01, bz + Math.sin(a) * 0.42), 0.01);
+      }
+    }
+    if (p.stand === 'cstand') {
+      const knob = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.06), m); knob.position.set(0, topY, bz); this.stand.add(knob);
+    }
+    // 延伸桿＋配重沙袋
+    if (p.boom) {
+      rod(V(0, topY, bz - 0.55), V(0, topY, 0), 0.012);
+      rod(V(0, topY, 0), V(0, 0, 0), 0.01);
+      const bag = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.12, 0.26), mat(0x7a6a4f, { roughness: 1 }));
+      bag.position.set(0, topY - 0.08, bz - 0.55); this.stand.add(bag);
+    }
+    // 地上沙袋（大燈 / C-Stand / 延伸桿）
+    if (p.boom || p.stand === 'cstand' || fx.watts >= 300) {
+      const bag = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.1, 0.18), mat(0x7a6a4f, { roughness: 1 }));
+      bag.position.set(0.25, -h + 0.05, bz); this.stand.add(bag);
     }
     this.stand.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
   }
@@ -260,13 +315,14 @@ export class LightEntity extends Entity {
     } else {
       L.intensity = out.cd;
       const half = THREE.MathUtils.degToRad(Math.min(170, out.beam) / 2);
-      const soft = mod.size > 0.3;
+      const size = out.size ?? mod.size;
+      const soft = size > 0.3;
       L.angle = Math.min(Math.PI / 2 - 0.01, half * (soft ? 1.35 : 1.18));
       L.penumbra = soft ? 0.9 : mod.shape === 'spotlight' ? 0.08 : mod.shape === 'fresnel' ? 0.35 : 0.5;
-      L.radius = mod.size / 2; // PathTracer 真實面光源半徑 → 軟陰影
+      L.radius = size / 2; // PathTracer 真實面光源半徑 → 軟陰影
       // 陰影貼圖視角上限約 70°（燈通常瞄準主體），換取臉部細節陰影解析度
       L.shadow.focus = Math.min(1, THREE.MathUtils.degToRad(35) / L.angle);
-      L.shadow.radius = Math.max(1.5, Math.min(12, mod.size * 10));
+      L.shadow.radius = Math.max(1.5, Math.min(12, size * 10));
       L.shadow.blurSamples = 16;
     }
     // 燈面亮度（顯示用，對數壓縮）
@@ -335,7 +391,9 @@ export class LightEntity extends Entity {
     if (!fx.sun) s.push({ key: 'modifier', label: '控光配件', type: 'select', options: modifiersFor(p.fixture).map(k => ({ value: k, label: (MODIFIERS[k].inRental ? '★ ' : '') + MODIFIERS[k].name })) });
     if (mod.beamOptions) s.push({ key: 'beam', label: '投影鏡角度', type: 'select', options: mod.beamOptions.map(b => ({ value: b, label: b + '°' })), num: true });
     if (mod.beamRange) s.push({ key: 'beam', label: '菲涅耳聚散', type: 'range', min: mod.beamRange[0], max: mod.beamRange[1], step: 1, unit: '°' });
-    if (mod.grid) s.push({ key: 'grid', label: '加網格 (40°)', type: 'checkbox' });
+    if (mod.shape === 'dome') s.push({ key: 'diffusion', label: '柔光布', type: 'select', options: Object.entries(DIFFUSION).map(([k, v]) => ({ value: k, label: v.name })) });
+    if (mod.grid) s.push({ key: 'grid', label: '加蜂巢網格（40°）', type: 'checkbox' });
+    if (fx.kind === 'tube') s.push({ key: 'tubeOrient', label: '燈棒方向', type: 'select', options: [{ value: 'v', label: '直立' }, { value: 'h', label: '橫放' }] });
     s.push({ key: 'on', label: '開燈', type: 'checkbox' });
     if (fx.flash) {
       s.push({ key: 'flashStop', label: '閃燈出力', type: 'range', min: 0, max: 7, step: 1 / 3, format: v => { const i = Math.floor(v + 1e-6); const r = Math.round((v - i) * 3); return FLASH_POWERS[Math.min(7, i)] + (r ? ` −${r}/3` : ''); } });
@@ -355,6 +413,14 @@ export class LightEntity extends Entity {
     }
     if (!p.rgbMode && !fx.flash && !fx.sun) s.push({ key: 'tint', label: '綠/洋紅 (G/M)', type: 'range', min: -1, max: 1, step: 0.05 });
     if (fx.rgb) s.push({ key: 'rgbMode', label: 'RGB 彩色模式', type: 'checkbox' });
+    if (!fx.sun) {
+      s.push({ type: 'section', label: '燈架' },
+        { key: 'stand', label: '燈架', type: 'select', options: Object.entries(STANDS).map(([k, v]) => ({ value: k, label: (v.inRental ? '★ ' : '') + v.name })) },
+        { key: 'boom', label: '★ 加延伸桿（燈頭伸出去）', type: 'checkbox' });
+      if (p.boom) s.push({ key: 'boomLen', label: '延伸長度', type: 'range', min: 0.3, max: 2.0, step: 0.05, unit: 'm' });
+      const maxH = STANDS[p.stand]?.maxH ?? 99;
+      if (this.root.position.y > maxH + 0.15) s.push({ type: 'warn', text: `燈高超過${STANDS[p.stand].name}的最高高度（約 ${maxH} m），請換燈架或降低。` });
+    }
     s.push(
       { key: '__height', label: '燈高', type: 'range', min: 0.1, max: fx.sun ? 15 : 4.5, step: 0.01, unit: 'm' },
       { key: 'tilt', label: '俯仰角（正值朝下）', type: 'range', min: -90, max: 90, step: 1, unit: '°' },

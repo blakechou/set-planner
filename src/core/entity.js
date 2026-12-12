@@ -43,6 +43,7 @@ export class Entity {
     this.root = new THREE.Group();
     this.root.name = this.name;
     this.root.userData.entity = this;
+    this.locked = !!data.locked;
     if (data.transform) {
       this.root.position.fromArray(data.transform.p);
       this.root.rotation.set(...data.transform.r);
@@ -60,7 +61,7 @@ export class Entity {
   serialize() {
     const r = this.root.rotation;
     return {
-      type: this.type, id: this.id, name: this.name,
+      type: this.type, id: this.id, name: this.name, locked: this.locked || undefined,
       params: JSON.parse(JSON.stringify(this.params)),
       transform: { p: this.root.position.toArray(), r: [r.x, r.y, r.z] }
     };

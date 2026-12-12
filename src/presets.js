@@ -94,14 +94,14 @@ export const PRESETS = [
     })
   },
   {
-    id: 'empty', name: '空白攝影棚',
+    id: 'empty', name: '白棚（預設）',
     desc: '白色無影牆＋一台相機＋一位模特兒',
     build: () => ({
       room: { width: 8, depth: 9, height: 4, wallColor: '#dcdcdc', floorType: 'white', cyc: true, cycColor: '#f2f2f2' },
       activeCameraId: 'cam1',
       entities: [
         person([0, 0, -1.5], 0, { pose: 'stand' }),
-        camera('主機位', [0, 1.4, 2.5], [0, 1.2, -1.5], { body: 'sony-a7s3', lens: 'tamron-35-150', focal: 70, aperture: 4, shutter: 1 / 125, iso: 400, aspect: '3:2' })
+        camera('主機位', [0, 1.4, 2.5], [0, 1.2, -1.5], { body: 'sony-a7s3', lens: 'tamron-35-150', focal: 70, aperture: 4, shutter: 1 / 125, iso: 400, aspect: '16:9' })
       ]
     })
   }

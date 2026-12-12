@@ -15,7 +15,7 @@ const DEFAULTS = {
   iso: 100,
   wb: 5600,
   nd: 0,
-  aspect: '3:2',
+  aspect: '16:9',
   focusMode: 'subject',
   focusDist: 2.5,
   tilt: 0,

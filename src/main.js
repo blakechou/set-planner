@@ -71,6 +71,7 @@ tc.addEventListener('objectChange', () => {
   const ent = app.selected; if (!ent) return;
   if (ent.type === 'person' || (ent.type === 'prop' && !ent.gizmo.translate.y)) ent.root.position.y = Math.max(0, ent.root.position.y);
   if (ent.type === 'light' || ent.type === 'camera') ent.root.position.y = Math.max(0.02, ent.root.position.y);
+  clampToRoom(ent);
   app.markDirty();
   app.emit('transform');
 });
@@ -114,7 +115,7 @@ export function duplicateEntity(ent) {
 
 export function selectEntity(ent) {
   app.selected = ent;
-  if (ent) {
+  if (ent && !ent.locked) {
     tc.attach(ent.root);
     applyGizmoMode();
   } else tc.detach();
@@ -136,11 +137,52 @@ export function applyGizmoMode(mode) {
   document.querySelectorAll('[data-gizmo]').forEach(b => b.classList.toggle('active', b.dataset.gizmo === app.gizmoMode));
 }
 
+/** 鎖定 / 解鎖擺位 */
+export function setLocked(ent, on) {
+  if (!ent) return;
+  ent.locked = on;
+  if (app.selected === ent) { if (on) tc.detach(); else { tc.attach(ent.root); applyGizmoMode(); } }
+  commit(); refreshOutliner(); refreshInspector();
+}
+
+/** 碰撞：物件碰到地板、牆面、天花板會卡住；靠近牆 5cm 內自動吸附貼齊 */
+const _box = new THREE.Box3(), _mb = new THREE.Box3();
+export function clampToRoom(ent) {
+  if (!ent || (ent.type === 'prop' && ['window', 'door', 'rug'].includes(ent.params.kind))) return;
+  if (ent.type === 'light' && ent.fixture.sun) return;
+  ent.root.updateMatrixWorld(true);
+  _box.makeEmpty();
+  ent.root.traverse(o => {
+    if (!o.isMesh || o.userData.helper) return;
+    let p = o, vis = true; while (p && p !== ent.root) { if (!p.visible || p.userData.helper) { vis = false; break; } p = p.parent; }
+    if (!vis) return;
+    if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+    _mb.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld); _box.union(_mb);
+  });
+  if (_box.isEmpty()) return;
+  const { width: W, depth: D, height: H, ceiling } = room.params;
+  const off = new THREE.Vector3();
+  const axis = (min, max, lo, hi, snap) => {
+    if (max - min > hi - lo) return 0;
+    if (min < lo) return lo - min;
+    if (max > hi) return hi - max;
+    if (snap) { if (min - lo < 0.05) return lo - min; if (hi - max < 0.05) return hi - max; }
+    return 0;
+  };
+  const snap = ent.type === 'prop';
+  off.x = axis(_box.min.x, _box.max.x, -W / 2, W / 2, snap);
+  off.z = axis(_box.min.z, _box.max.z, -D / 2, D / 2, snap);
+  if (_box.min.y < -0.005) off.y = -_box.min.y;
+  else if (ceiling && _box.max.y > H && _box.max.y - _box.min.y < H) off.y = H - _box.max.y;
+  if (ent.type === 'person' || (ent.type === 'prop' && !ent.gizmo.translate.y)) off.y = 0;
+  if (off.lengthSq() > 0) { ent.root.position.add(off); ent.update?.(); }
+}
+
 /** 參數變更（由 UI 呼叫） */
 export function setParam(ent, key, value, { rebuild = true } = {}) {
   app.markDirty();
   if (key === 'name') { ent.name = value; ent.root.name = value; refreshOutliner(); return; }
-  if (key === '__height') { ent.root.position.y = value; ent.update?.(); app.dirtyMeter = true; return; }
+  if (key === '__height') { ent.root.position.y = value; ent.update?.(); clampToRoom(ent); app.dirtyMeter = true; return; }
   if (key === '__yaw') { ent.root.rotation.y = THREE.MathUtils.degToRad(value); app.dirtyMeter = true; return; }
   if (ent.type === 'light' && ['tilt'].includes(key)) { ent.params.tilt = value; ent.head.rotation.x = THREE.MathUtils.degToRad(value); app.dirtyMeter = true; return; }
   if (ent.type === 'camera' && ['tilt', 'roll'].includes(key)) { ent.params[key] = value; ent.head.rotation.set(THREE.MathUtils.degToRad(ent.params.tilt), 0, THREE.MathUtils.degToRad(ent.params.roll)); return; }
@@ -399,11 +441,7 @@ function loop() {
 // ---------- 鍵盤 / 選取 ----------
 const ray = new THREE.Raycaster();
 const down = new THREE.Vector2();
-canvas.addEventListener('pointerdown', e => { down.set(e.clientX, e.clientY); });
-canvas.addEventListener('pointerup', e => {
-  if (Math.hypot(e.clientX - down.x, e.clientY - down.y) > 4) return;
-  if (tc.dragging || tc.axis) return;
-  if (app.viewMode === 'camera') return;
+function pickEntity(e, includeLocked) {
   const r = canvas.getBoundingClientRect();
   const ndc = new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
   ray.setFromCamera(ndc, app.viewMode === 'top' ? ortho : persp);
@@ -412,13 +450,55 @@ canvas.addEventListener('pointerup', e => {
   for (const h of hits) {
     let o = h.object;
     while (o && !o.userData.entity) o = o.parent;
-    if (o) { selectEntity(o.userData.entity); return; }
+    if (o && (includeLocked || !o.userData.entity.locked)) return o.userData.entity; // 鎖定的物件單擊會被略過，點到後面的東西
   }
-  selectEntity(null);
+  return null;
+}
+canvas.addEventListener('pointerdown', e => { down.set(e.clientX, e.clientY); });
+canvas.addEventListener('pointerup', e => {
+  if (e.button !== 0 || spaceHeld) return;
+  if (Math.hypot(e.clientX - down.x, e.clientY - down.y) > 4) return;
+  if (tc.dragging || tc.axis) return;
+  if (app.viewMode === 'camera') return;
+  selectEntity(pickEntity(e, false));
 });
+// 雙擊：選取（含已鎖定的）並把右側屬性面板捲到眼前
+canvas.addEventListener('dblclick', e => {
+  if (spaceHeld || app.viewMode === 'camera' || tc.axis) return;
+  const ent = pickEntity(e, true);
+  if (!ent) return;
+  selectEntity(ent);
+  showInspector();
+});
+export function showInspector() {
+  const card = document.getElementById('inspector-card'), right = document.getElementById('right');
+  if (!card || !right) return;
+  right.scrollTo({ top: card.offsetTop - right.offsetTop, behavior: 'smooth' });
+  card.classList.remove('flash-card'); void card.offsetWidth; card.classList.add('flash-card');
+}
+
+// 按住空白鍵 + 左鍵拖曳 = 平移畫面
+let spaceHeld = false;
+function setSpacePan(on) {
+  if (spaceHeld === on) return;
+  spaceHeld = on;
+  const L = on ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE;
+  controls.mouseButtons.LEFT = L;
+  orthoControls.mouseButtons.LEFT = THREE.MOUSE.PAN;
+  orthoControls.enabled = app.viewMode === 'top';
+  tc.enabled = !on && app.viewMode !== 'camera';
+  viewport.classList.toggle('panning', on);
+}
+window.addEventListener('keyup', e => { if (e.code === 'Space') { setSpacePan(false); e.preventDefault(); } });
+window.addEventListener('blur', () => setSpacePan(false));
 
 window.addEventListener('keydown', e => {
   if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
+  if (e.code === 'Space') {
+    e.preventDefault();
+    if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur?.();
+    setSpacePan(true); return;
+  }
   const mod = e.metaKey || e.ctrlKey;
   if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
   if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); return; }
@@ -428,7 +508,8 @@ window.addEventListener('keydown', e => {
     case 'w': case 'W': applyGizmoMode('translate'); break;
     case 'e': case 'E': case 'r': case 'R': applyGizmoMode('rotate'); break;
     case 'f': case 'F': focusSelected(); break;
-    case 'Delete': case 'Backspace': if (app.selected) removeEntity(app.selected); break;
+    case 'Delete': case 'Backspace': if (app.selected) { if (app.selected.locked) toast('這個物件已鎖定，先解鎖才能刪除'); else removeEntity(app.selected); } break;
+    case 'l': case 'L': if (app.selected) { setLocked(app.selected, !app.selected.locked); toast(app.selected.locked ? '🔒 已鎖定位置' : '🔓 已解鎖'); } break;
     case 'Escape': selectEntity(null); break;
     case '1': setViewMode('persp'); break;
     case '2': setViewMode('top'); break;
@@ -438,13 +519,13 @@ window.addEventListener('keydown', e => {
 
 // ---------- 啟動 ----------
 async function boot() {
-  initUI({ addEntity, removeEntity, duplicateEntity, selectEntity, setParam, applyGizmoMode, setViewMode, undo, redo, commit, serializeProject, loadProject, cameraFromView, focusSelected, refreshAllLights, hideHelpers, restoreHelpers, ortho, persp, controls });
+  initUI({ setLocked, clampToRoom, showInspector, addEntity, removeEntity, duplicateEntity, selectEntity, setParam, applyGizmoMode, setViewMode, undo, redo, commit, serializeProject, loadProject, cameraFromView, focusSelected, refreshAllLights, hideHelpers, restoreHelpers, ortho, persp, controls });
   let loaded = false;
   try {
     const saved = await idbGet('autosave');
     if (saved) { loadProject(JSON.parse(saved)); loaded = true; toast('已載入上次自動儲存的場景'); }
   } catch (err) { console.warn(err); }
-  if (!loaded) loadProject(PRESETS[0].build());
+  if (!loaded) loadProject(PRESETS.find(p => p.id === 'empty').build());
   history.stack = []; history.index = -1; commit();
   resize();
   loop();
