@@ -2,7 +2,7 @@
 <html lang="zh-Hant">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>場佈神器｜攝影場景佈光模擬</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💡</text></svg>" />
 </head>
@@ -39,6 +39,7 @@
 
   <div id="layout">
     <aside id="left">
+      <div class="sheet-head"><b>🧰 素材庫</b><button class="sheet-close" aria-label="收起">✕</button></div>
       <div class="tabs" id="lib-tabs">
         <button data-tab="room" class="active">🏠 空間</button>
         <button data-tab="props">🪑 道具</button>
@@ -70,6 +71,7 @@
         </div>
       </div>
       <div class="vp-hint">左鍵旋轉・按住空白鍵拖曳（或右鍵）平移・滾輪縮放｜雙擊物件看數值｜W 移動 E 旋轉 L 鎖定 F 聚焦 Del 刪除 ⌘D 複製</div>
+      <div class="vp-hint touch">單指旋轉・雙指縮放／平移・點一下選取・連點兩下看數值</div>
 
       <div id="preview" class="pip">
         <div class="pip-head">
@@ -94,6 +96,7 @@
     </main>
 
     <aside id="right">
+      <div class="sheet-head"><b>🎛️ 測光・物件・屬性</b><button class="sheet-close" aria-label="收起">✕</button></div>
       <section class="card" id="meter-card">
         <h3>📏 測光表 <small>入射式・主體臉部・球面朝向相機</small></h3>
         <div id="meter"></div>
@@ -108,6 +111,14 @@
       </section>
     </aside>
   </div>
+
+  <nav id="mobile-bar">
+    <button data-sheet="left">🧰<span>素材</span></button>
+    <button data-sheet="right">🎛️<span>屬性</span></button>
+    <button data-mb="preview">🎥<span>預覽</span></button>
+    <button data-action="undo">↶<span>復原</span></button>
+    <button data-action="redo">↷<span>重做</span></button>
+  </nav>
 
   <div id="modal-root"></div>
   <div id="toast"></div>

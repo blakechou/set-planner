@@ -14,6 +14,7 @@ import { exposureScale } from './utils/photo.js';
 import { idbGet, idbSet } from './utils/files.js';
 import { initUI, refreshInspector, refreshOutliner, refreshMeter, toast } from './ui.js';
 import { PRESETS } from './presets.js';
+import { initMobile, isMobile } from './mobile.js';
 
 const FACTORY = { light: LightEntity, camera: CameraEntity, person: PersonEntity, prop: PropEntity };
 
@@ -21,7 +22,7 @@ const FACTORY = { light: LightEntity, camera: CameraEntity, person: PersonEntity
 const viewport = document.getElementById('viewport');
 const canvas = document.getElementById('main-canvas');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
-renderer.setPixelRatio(Math.min(1.75, window.devicePixelRatio));
+renderer.setPixelRatio(Math.min(isMobile() ? 1.5 : 1.75, window.devicePixelRatio));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.shadowMap.autoUpdate = false;
@@ -454,16 +455,30 @@ function pickEntity(e, includeLocked) {
   }
   return null;
 }
-canvas.addEventListener('pointerdown', e => { down.set(e.clientX, e.clientY); });
+let downAxis = null, lastPointerType = 'mouse', lastTap = { t: 0, x: 0, y: 0 };
+canvas.addEventListener('pointerdown', e => { down.set(e.clientX, e.clientY); downAxis = tc.axis; lastPointerType = e.pointerType; });
 canvas.addEventListener('pointerup', e => {
   if (e.button !== 0 || spaceHeld) return;
-  if (Math.hypot(e.clientX - down.x, e.clientY - down.y) > 4) return;
-  if (tc.dragging || tc.axis) return;
+  const touch = e.pointerType !== 'mouse';
+  if (Math.hypot(e.clientX - down.x, e.clientY - down.y) > (touch ? 12 : 4)) return;
+  if (tc.dragging || tc.axis || downAxis) return;
   if (app.viewMode === 'camera') return;
+  if (touch) {
+    // 觸控沒有可靠的 dblclick：自己判斷「連點兩下」
+    const now = performance.now();
+    if (now - lastTap.t < 380 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 30) {
+      lastTap.t = 0;
+      const ent = pickEntity(e, true);
+      if (ent) { selectEntity(ent); showInspector(); }
+      return;
+    }
+    lastTap = { t: now, x: e.clientX, y: e.clientY };
+  }
   selectEntity(pickEntity(e, false));
 });
 // 雙擊：選取（含已鎖定的）並把右側屬性面板捲到眼前
 canvas.addEventListener('dblclick', e => {
+  if (lastPointerType !== 'mouse') return;
   if (spaceHeld || app.viewMode === 'camera' || tc.axis) return;
   const ent = pickEntity(e, true);
   if (!ent) return;
@@ -473,7 +488,10 @@ canvas.addEventListener('dblclick', e => {
 export function showInspector() {
   const card = document.getElementById('inspector-card'), right = document.getElementById('right');
   if (!card || !right) return;
-  right.scrollTo({ top: card.offsetTop - right.offsetTop, behavior: 'smooth' });
+  app.openSheet?.('right');
+  const head = right.querySelector('.sheet-head');
+  const top = right.scrollTop + card.getBoundingClientRect().top - right.getBoundingClientRect().top - (head?.offsetHeight || 0);
+  right.scrollTo({ top, behavior: app.isMobile ? 'auto' : 'smooth' });
   card.classList.remove('flash-card'); void card.offsetWidth; card.classList.add('flash-card');
 }
 
@@ -519,6 +537,7 @@ window.addEventListener('keydown', e => {
 
 // ---------- 啟動 ----------
 async function boot() {
+  initMobile();
   initUI({ setLocked, clampToRoom, showInspector, addEntity, removeEntity, duplicateEntity, selectEntity, setParam, applyGizmoMode, setViewMode, undo, redo, commit, serializeProject, loadProject, cameraFromView, focusSelected, refreshAllLights, hideHelpers, restoreHelpers, ortho, persp, controls });
   let loaded = false;
   try {

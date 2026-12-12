@@ -547,7 +547,7 @@ function initPreviewUI() {
     const a = cam ? cam.aspectValue : 1.5;
     const w = pip.clientWidth;
     let cw = w, ch = w / a;
-    const maxH = pip.classList.contains('big') ? window.innerHeight * 0.6 : 300;
+    const maxH = pip.classList.contains('big') ? window.innerHeight * (app.isMobile ? 0.45 : 0.6) : (app.isMobile ? Math.min(220, window.innerHeight * 0.26) : 300);
     if (ch > maxH) { ch = maxH; cw = ch * a; }
     pv.resize(Math.round(cw), Math.round(ch));
   };
