@@ -167,6 +167,7 @@ export class CameraEntity extends Entity {
     const s = [
       { key: 'name', label: '名稱', type: 'text' },
       { type: 'buttons', buttons: [{ id: 'set-active', label: app.activeCamera === this ? '✅ 目前預覽相機' : '設為預覽相機' }, { id: 'from-view', label: '📍 移到目前視角' }, { id: 'aim-subject', label: '🎯 對準人物' }] },
+      { type: 'section', label: '機身與鏡頭' },
       { key: 'body', label: '機身', type: 'select', options: Object.entries(CAMERA_BODIES).map(([k, v]) => ({ value: k, label: (v.inRental ? '★ ' : '') + v.name })) },
       { key: 'lens', label: '鏡頭', type: 'select', options: Object.entries(LENSES).map(([k, v]) => ({ value: k, label: (v.inRental ? '★ ' : '') + v.name })) },
     ];
@@ -175,14 +176,17 @@ export class CameraEntity extends Entity {
     s.push(
       { type: 'info', label: '視角', text: `水平 ${round(hfov, 1)}°｜等效全幅 ${Math.round(p.focal * B.crop)}mm` },
       { key: 'aspect', label: '畫面比例', type: 'select', options: Object.keys(ASPECTS).map(k => ({ value: k, label: k })) },
+      { type: 'section', label: '曝光' },
       { key: 'aperture', label: '光圈', type: 'select', options: fstops.map(f => ({ value: f, label: fStopLabel(f) })), num: true },
       { key: 'shutter', label: '快門', type: 'select', options: SHUTTERS.map(t => ({ value: t, label: shutterLabel(t) })), num: true },
       { key: 'iso', label: 'ISO', type: 'select', options: ISOS.filter(i => i >= B.iso[0] && i <= B.iso[1]).map(i => ({ value: i, label: String(i) })), num: true },
       { key: 'nd', label: 'ND 減光', type: 'range', min: 0, max: 10, step: 1, unit: ' 檔' },
       { key: 'wb', label: '白平衡', type: 'range', min: 2500, max: 10000, step: 50, unit: 'K', gradient: 'kelvin' },
+      { type: 'section', label: '對焦與景深' },
       { key: 'focusMode', label: '對焦', type: 'select', options: [{ value: 'subject', label: '自動：人物眼睛' }, { value: 'manual', label: '手動距離' }] },
       { key: 'focusDist', label: '對焦距離', type: 'range', min: 0.2, max: 15, step: 0.01, unit: 'm', disabled: p.focusMode === 'subject' },
       { type: 'info', label: '景深', text: `${round(dof.near, 2)}m – ${dof.far === Infinity ? '∞' : round(dof.far, 2) + 'm'}（共 ${dof.far === Infinity ? '∞' : round((dof.far - dof.near) * 100, 0) + 'cm'}）` },
+      { type: 'section', label: '機位' },
       { key: '__height', label: '鏡頭高度', type: 'range', min: 0.05, max: 3.5, step: 0.01, unit: 'm' },
       { key: 'tilt', label: '俯仰（正值朝下）', type: 'range', min: -90, max: 90, step: 0.5, unit: '°' },
       { key: '__yaw', label: '水平方向', type: 'range', min: -180, max: 180, step: 1, unit: '°' },

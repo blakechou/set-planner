@@ -9,6 +9,7 @@
     "preview": "vite preview --port 5181"
   },
   "dependencies": {
+    "lucide": "^1.91.0",
     "three": "^0.187.0",
     "three-gpu-pathtracer": "^0.0.31",
     "three-mesh-bvh": "^0.10.1"

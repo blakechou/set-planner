@@ -386,6 +386,7 @@ export class LightEntity extends Entity {
     const fixtureOpts = Object.entries(FIXTURES).map(([k, v]) => ({ value: k, label: (v.inRental ? '★ ' : '') + v.name }));
     const s = [
       { key: 'name', label: '名稱', type: 'text' },
+      { type: 'section', label: '燈具與控光' },
       { key: 'fixture', label: '燈具', type: 'select', options: fixtureOpts, hint: fx.note },
     ];
     if (!fx.sun) s.push({ key: 'modifier', label: '控光配件', type: 'select', options: modifiersFor(p.fixture).map(k => ({ value: k, label: (MODIFIERS[k].inRental ? '★ ' : '') + MODIFIERS[k].name })) });
@@ -394,7 +395,7 @@ export class LightEntity extends Entity {
     if (mod.shape === 'dome') s.push({ key: 'diffusion', label: '柔光布', type: 'select', options: Object.entries(DIFFUSION).map(([k, v]) => ({ value: k, label: v.name })) });
     if (mod.grid) s.push({ key: 'grid', label: '加蜂巢網格（40°）', type: 'checkbox' });
     if (fx.kind === 'tube') s.push({ key: 'tubeOrient', label: '燈棒方向', type: 'select', options: [{ value: 'v', label: '直立' }, { value: 'h', label: '橫放' }] });
-    s.push({ key: 'on', label: '開燈', type: 'checkbox' });
+    s.push({ type: 'section', label: '亮度與色溫' }, { key: 'on', label: '開燈', type: 'checkbox' });
     if (fx.flash) {
       s.push({ key: 'flashStop', label: '閃燈出力', type: 'range', min: 0, max: 7, step: 1 / 3, format: v => { const i = Math.floor(v + 1e-6); const r = Math.round((v - i) * 3); return FLASH_POWERS[Math.min(7, i)] + (r ? ` −${r}/3` : ''); } });
       if (!fx.studio) s.push({ key: 'zoom', label: '燈頭變焦', type: 'range', min: 24, max: 200, step: 1, unit: 'mm' });
@@ -422,6 +423,7 @@ export class LightEntity extends Entity {
       if (this.root.position.y > maxH + 0.15) s.push({ type: 'warn', text: `燈高超過${STANDS[p.stand].name}的最高高度（約 ${maxH} m），請換燈架或降低。` });
     }
     s.push(
+      { type: 'section', label: '位置與方向' },
       { key: '__height', label: '燈高', type: 'range', min: 0.1, max: fx.sun ? 15 : 4.5, step: 0.01, unit: 'm' },
       { key: 'tilt', label: '俯仰角（正值朝下）', type: 'range', min: -90, max: 90, step: 1, unit: '°' },
       { key: '__yaw', label: '水平方向', type: 'range', min: -180, max: 180, step: 1, unit: '°' },

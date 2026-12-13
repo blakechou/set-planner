@@ -7,6 +7,7 @@ import { meterReading } from './meter.js';
 import { readImage, readFileAsDataURL, readText, download, pickFile } from './utils/files.js';
 import { kelvinCss, fStopLabel, round, EV100 } from './utils/photo.js';
 import { PRESETS } from './presets.js';
+import { icon, hydrateIcons } from './icons.js';
 import { openPathTrace } from './render/pathtrace.js';
 import { openAIRender, estimateRoomFromPhotos, getSettings, openSettings } from './render/ai.js';
 import { openDiagram, openGearList, exportGLB } from './export.js';
@@ -26,6 +27,13 @@ const h = (tag, attrs = {}, ...children) => {
 };
 export { h };
 
+// 滑桿左側填色：用 CSS 變數 --p 表示目前位置
+const fillRange = r => { const min = +r.min || 0, max = r.max === '' ? 100 : +r.max; r.style.setProperty('--p', ((+r.value - min) / ((max - min) || 1) * 100) + '%'); };
+export function syncRanges(root = document) { root.querySelectorAll('input[type=range]').forEach(fillRange); }
+document.addEventListener('input', e => { if (e.target?.type === 'range') fillRange(e.target); }, true);
+let rangeRaf = 0;
+new MutationObserver(() => { if (!rangeRaf) rangeRaf = requestAnimationFrame(() => { rangeRaf = 0; syncRanges(); }); }).observe(document.documentElement, { childList: true, subtree: true });
+
 export function toast(msg, ms = 2400) {
   const t = $('#toast'); t.textContent = msg; t.classList.add('show');
   clearTimeout(t._t); t._t = setTimeout(() => t.classList.remove('show'), ms);
@@ -36,7 +44,7 @@ export function modal(title, body, { foot, small, onClose } = {}) {
   const close = () => { bg.remove(); onClose?.(); };
   const bg = h('div', { class: 'modal-bg', onmousedown: e => { if (e.target === bg) close(); } },
     h('div', { class: 'modal' + (small ? ' small' : '') },
-      h('header', {}, h('h2', {}, title), h('button', { onclick: close }, '✕')),
+      h('header', {}, h('h2', {}, title), h('button', { onclick: close, 'aria-label': '關閉' }, icon('x', 18))),
       h('div', { class: 'body' }, body),
       foot ? h('div', { class: 'foot' }, foot) : null));
   root.append(bg);
@@ -46,6 +54,9 @@ export function modal(title, body, { foot, small, onClose } = {}) {
 // ---------- 初始化 ----------
 export function initUI(actions) {
   A = actions;
+  hydrateIcons();
+  // 操作提示：第一次操作畫面後縮成小圖示（滑過去再展開）
+  document.getElementById('main-canvas')?.addEventListener('pointerdown', () => setTimeout(() => document.getElementById('vp-hint')?.classList.add('mini'), 1500), { once: true });
   // 範本
   const pm = $('#preset-menu');
   [...PRESETS].sort((a, b) => (b.id === 'empty') - (a.id === 'empty')).forEach(p => pm.append(h('button', { onclick: () => { if (confirm(`載入範本「${p.name}」？目前場景會被取代（可用復原找回）。`)) { A.loadProject(p.build()); A.commit(); toast('已載入範本：' + p.name); } } }, p.name, h('small', {}, p.desc))));
@@ -123,16 +134,16 @@ function renderLibrary(tab) {
   if (tab === 'lights') {
     const rent = Object.entries(FIXTURES).filter(([, v]) => v.inRental);
     const gen = Object.entries(FIXTURES).filter(([, v]) => !v.inRental);
-    const item = ([k, v]) => h('button', { class: 'lib-item wide', onclick: () => addLight(k) }, h('span', { class: 'ico' }, v.flash ? '⚡' : v.sun ? '☀️' : v.kind === 'bulb' ? '💡' : v.kind === 'panel' ? '🟧' : v.kind === 'tube' ? '📏' : '🔦'),
+    const item = ([k, v]) => h('button', { class: 'lib-item wide', onclick: () => addLight(k) }, h('span', { class: 'ico' }, icon(v.flash ? 'zap' : v.sun ? 'sun' : v.kind === 'bulb' ? 'lightbulb' : v.kind === 'panel' ? 'square' : v.kind === 'tube' ? 'minus' : 'flashlight', 17)),
       h('span', {}, v.name, h('span', { class: 'sub' }, v.flash ? `閃燈 GN${v.gn}` : v.sun ? '平行光' : `${v.kind === 'tube' ? v.tubeLen * 100 + 'cm・' : ''}${v.watts}W・${v.cct[0] === v.cct[1] ? v.cct[0] + 'K' : v.cct[0] + '–' + v.cct[1] + 'K'}${v.rgb ? '・RGB' : ''}・1m ${v.lux1m.toLocaleString()} lux`)));
     const combos = [
-      ['🔦', 'Spotlight 投影燈', '600D＋Aputure Spotlight，硬邊光斑／Gobo', 'aputure-600d', { modifier: 'spotlight', beam: 26 }],
-      ['☁️', '大 Lightdome 主光', '300c＋大 Lightdome，可選柔光布／蜂巢', 'aputure-300c', { modifier: 'dome-l' }],
-      ['🎯', '菲涅耳聚光', '120d＋CF4 菲涅耳，可調聚散', 'aputure-120d2', { modifier: 'fresnel', beam: 30 }],
-      ['📏', '燈棒（PT4c 120cm）', '全彩燈棒，輪廓光／入鏡造型', 'amaran-pt4c', {}]
+      ['flashlight', 'Spotlight 投影燈', '600D＋Aputure Spotlight，硬邊光斑／Gobo', 'aputure-600d', { modifier: 'spotlight', beam: 26 }],
+      ['aperture', '大 Lightdome 主光', '300c＋大 Lightdome，可選柔光布／蜂巢', 'aputure-300c', { modifier: 'dome-l' }],
+      ['crosshair', '菲涅耳聚光', '120d＋CF4 菲涅耳，可調聚散', 'aputure-120d2', { modifier: 'fresnel', beam: 30 }],
+      ['minus', '燈棒（PT4c 120cm）', '全彩燈棒，輪廓光／入鏡造型', 'amaran-pt4c', {}]
     ];
     body.append(h('div', { class: 'lib-group' }, h('h4', {}, '常用組合'), h('div', { class: 'lib-grid' },
-      combos.map(([ico, n, sub, fx, pr]) => h('button', { class: 'lib-item wide', onclick: () => addLight(fx, pr) }, h('span', { class: 'ico' }, ico), h('span', {}, n, h('span', { class: 'sub' }, sub)))))));
+      combos.map(([ico, n, sub, fx, pr]) => h('button', { class: 'lib-item wide', onclick: () => addLight(fx, pr) }, h('span', { class: 'ico' }, icon(ico, 17)), h('span', {}, n, h('span', { class: 'sub' }, sub)))))));
     body.append(h('div', { class: 'lib-group' }, h('h4', {}, '★ SAT 租借清單燈具'), h('div', { class: 'lib-grid' }, rent.map(item))));
     body.append(h('div', { class: 'lib-group' }, h('h4', {}, '通用燈具'), h('div', { class: 'lib-grid' }, gen.map(item))));
     body.append(h('div', { class: 'lib-group' }, h('h4', {}, '控光配件（在燈光屬性中切換）'),
@@ -141,7 +152,7 @@ function renderLibrary(tab) {
   }
   if (tab === 'cameras') {
     body.append(h('div', { class: 'lib-group' }, h('h4', {}, '機身'), h('div', { class: 'lib-grid' },
-      Object.entries(CAMERA_BODIES).map(([k, v]) => h('button', { class: 'lib-item wide', onclick: () => addCamera(k) }, h('span', { class: 'ico' }, '📷'), h('span', {}, (v.inRental ? '★ ' : '') + v.name, h('span', { class: 'sub' }, `感光元件 ${v.sensor[0]}×${v.sensor[1]}mm・裁切 ${v.crop}x`)))))));
+      Object.entries(CAMERA_BODIES).map(([k, v]) => h('button', { class: 'lib-item wide', onclick: () => addCamera(k) }, h('span', { class: 'ico cam' }, icon('camera', 17)), h('span', {}, (v.inRental ? '★ ' : '') + v.name, h('span', { class: 'sub' }, `感光元件 ${v.sensor[0]}×${v.sensor[1]}mm・裁切 ${v.crop}x`)))))));
     body.append(h('p', { class: 'note' }, '新增的相機會放在目前 3D 視角的位置。可放多台相機（A 機 / B 機），在預覽視窗切換。鏡頭與參數在右側屬性面板調整。'));
   }
   if (tab === 'people') {
@@ -153,9 +164,9 @@ function renderLibrary(tab) {
       ['兒童', { gender: 'female', pose: 'stand', height: 1.15, hair: 'ponytail', top: 'tshirt', topColor: '#f2c94c', bottom: 'shorts' }]
     ];
     body.append(h('div', { class: 'lib-group' }, h('h4', {}, '內建人物'), h('div', { class: 'lib-grid' },
-      presets.map(([n, p]) => h('button', { class: 'lib-item', onclick: () => addPerson(p, n) }, h('span', { class: 'ico' }, '🧍'), h('span', {}, n))))));
+      presets.map(([n, p]) => h('button', { class: 'lib-item', onclick: () => addPerson(p, n) }, h('span', { class: 'ico ppl' }, icon('user', 17)), h('span', {}, n))))));
     body.append(h('div', { class: 'lib-group' }, h('h4', {}, '從照片建立'), h('div', { class: 'lib-grid' },
-      h('button', { class: 'lib-item wide', onclick: personFromPhoto }, h('span', { class: 'ico' }, '📸'), h('span', {}, '上傳人物照片', h('span', { class: 'sub' }, '正面臉部 → 貼到模型臉上；全身去背 PNG → 人形立牌'))))));
+      h('button', { class: 'lib-item wide', onclick: personFromPhoto }, h('span', { class: 'ico ppl' }, icon('upload', 17)), h('span', {}, '上傳人物照片', h('span', { class: 'sub' }, '正面臉部 → 貼到模型臉上；全身去背 PNG → 人形立牌'))))));
     body.append(h('p', { class: 'note' }, '姿勢：' + Object.values(POSES).join('、') + '。可在屬性面板調整身體轉向、臉部左右/上下、歪頭、手臂，並換衣服顏色與款式。'));
   }
 }
@@ -205,7 +216,7 @@ function addLight(fixtureId, preset = {}) {
   render();
   const m = modal(`💡 新增 ${fx.name}`, body, {
     small: true,
-    foot: [h('span', { class: 'grow' }, '之後都能在右側屬性面板再修改'), h('button', { class: 'btn', onclick: () => m.close() }, '取消'),
+    foot: [h('span', { class: 'grow' }, '之後都能在屬性面板再修改'), h('button', { class: 'btn', onclick: () => m.close() }, '取消'),
       h('button', { class: 'btn primary', onclick: () => { m.close(); placeLight(fixtureId, st); } }, '加入場景')]
   });
 }
@@ -350,6 +361,7 @@ function renderRoomPanel(body) {
 
 // ---------- 場景物件清單 ----------
 const ICON = { light: '💡', camera: '📷', person: '🧍', prop: '🪑' };
+const TYPE_IC = { light: 'lightbulb', camera: 'camera', person: 'user', prop: 'armchair' };
 export function refreshOutliner() {
   const el = $('#outliner'); if (!el) return;
   el.innerHTML = '';
@@ -357,12 +369,13 @@ export function refreshOutliner() {
   [...app.entities].sort((a, b) => order[a.type] - order[b.type]).forEach(e => {
     const off = e.type === 'light' && !e.params.on;
     const row = h('div', { class: 'ol-item' + (app.selected === e ? ' sel' : '') + (off ? ' off' : ''), onclick: () => A.selectEntity(e), ondblclick: () => { A.selectEntity(e); A.showInspector(); } },
-      h('span', {}, ICON[e.type]),
+      h('span', { class: 'ty ty-' + e.type }, icon(TYPE_IC[e.type], 14)),
       e.type === 'light' ? h('span', { class: 'dot', style: { background: e.colorCss() } }) : null,
-      h('span', { class: 'nm' }, e.name + (e.type === 'camera' && app.activeCamera === e ? ' 🎥' : '')),
-      e.type === 'light' ? h('button', { class: 'btn', title: '開/關', onclick: ev => { ev.stopPropagation(); A.setParam(e, 'on', !e.params.on); A.commit(); refreshOutliner(); refreshInspector(); } }, e.params.on ? '💡' : '⚫') : null,
-      h('button', { class: 'btn lock' + (e.locked ? ' on' : ''), title: e.locked ? '已鎖定位置（點一下解鎖）' : '鎖定位置，避免誤點拖動', onclick: ev => { ev.stopPropagation(); A.setLocked(e, !e.locked); } }, e.locked ? '🔒' : '🔓'),
-      h('button', { class: 'btn', title: '刪除', onclick: ev => { ev.stopPropagation(); A.removeEntity(e); } }, '🗑'));
+      h('span', { class: 'nm' }, e.name),
+      e.type === 'camera' && app.activeCamera === e ? h('span', { class: 'badge' }, '使用中') : null,
+      e.type === 'light' ? h('button', { class: 'btn' + (e.params.on ? '' : ' dim'), title: e.params.on ? '關燈' : '開燈', onclick: ev => { ev.stopPropagation(); A.setParam(e, 'on', !e.params.on); A.commit(); refreshOutliner(); refreshInspector(); } }, icon(e.params.on ? 'eye' : 'eye-off', 14)) : null,
+      h('button', { class: 'btn lock' + (e.locked ? ' on' : ''), title: e.locked ? '已鎖定位置（點一下解鎖）' : '鎖定位置，避免誤點拖動', onclick: ev => { ev.stopPropagation(); A.setLocked(e, !e.locked); } }, icon(e.locked ? 'lock' : 'lock-open', 14)),
+      h('button', { class: 'btn del', title: '刪除', onclick: ev => { ev.stopPropagation(); A.removeEntity(e); } }, icon('trash-2', 14)));
     el.append(row);
   });
   if (!app.entities.length) el.append(h('div', { class: 'empty' }, '場景是空的，從左側加入物件。'));
@@ -374,20 +387,32 @@ export function refreshInspector() {
   const el = $('#inspector'); if (!el) return;
   const ent = app.selected;
   el.innerHTML = '';
-  $('#inspector-title').textContent = ent ? `${ICON[ent.type]} ${ent.name}` : '屬性';
+  $('#inspector-title').textContent = ent ? ent.name : '屬性';
   if (!ent) {
     el.append(h('div', { class: 'empty' }, '點選場景中的物件即可調整參數。', h('br'), h('br'), '小技巧：', h('br'), '• 燈光可用「🎯 對準人物臉部」一鍵瞄準', h('br'), '• 相機可用「📍 移到目前視角」從 3D 視角架機', h('br'), '• 右上測光表會即時給出建議光圈與光比'));
     return;
   }
   el.append(h('div', { class: 'inspector-actions' },
-    h('button', { class: 'btn' + (ent.locked ? ' primary' : ''), title: '快捷鍵 L', onclick: () => A.setLocked(ent, !ent.locked) }, ent.locked ? '🔒 已鎖定' : '🔓 鎖定位置'),
-    h('button', { class: 'btn', onclick: () => A.duplicateEntity(ent) }, '⧉ 複製'),
-    h('button', { class: 'btn', onclick: () => A.focusSelected() }, '🔍 聚焦'),
-    h('button', { class: 'btn danger', onclick: () => A.removeEntity(ent) }, '🗑 刪除')));
+    h('button', { class: 'btn' + (ent.locked ? ' primary' : ''), title: '快捷鍵 L', onclick: () => A.setLocked(ent, !ent.locked) }, icon(ent.locked ? 'lock' : 'lock-open', 14), ent.locked ? '已鎖定' : '鎖定'),
+    h('button', { class: 'btn', title: '⌘D', onclick: () => A.duplicateEntity(ent) }, icon('copy', 14), '複製'),
+    h('button', { class: 'btn', title: '快捷鍵 F', onclick: () => A.focusSelected() }, icon('focus', 14), '聚焦'),
+    h('button', { class: 'btn danger', title: 'Delete', onclick: () => A.removeEntity(ent) }, icon('trash-2', 14), '刪除')));
   if (ent.locked) el.append(h('div', { class: 'field info' }, '🔒 位置已鎖定：場景中單擊會略過它（雙擊仍可選取看數值），參數仍可調整。'));
-  for (const f of ent.getSchema()) el.append(renderField(ent, f));
+  let host = el;
+  for (const f of ent.getSchema()) {
+    if (f.type === 'section') {
+      const key = ent.type + ':' + f.label;
+      const sec = h('div', { class: 'sec' + (collapsedSecs.has(key) ? ' collapsed' : '') });
+      const head = h('button', { class: 'section-title', onclick: () => { sec.classList.toggle('collapsed'); sec.classList.contains('collapsed') ? collapsedSecs.add(key) : collapsedSecs.delete(key); } }, h('span', {}, f.label), icon('chevron-down', 14));
+      host = h('div', { class: 'sec-body' });
+      sec.append(head, host); el.append(sec);
+      continue;
+    }
+    host.append(renderField(ent, f));
+  }
 }
 
+const collapsedSecs = new Set();
 function currentValue(ent, key) {
   if (key === 'name') return ent.name;
   if (key === '__height') return round(ent.root.position.y, 2);
@@ -401,7 +426,7 @@ function refreshInspectorValues() {
   document.querySelectorAll('#inspector [data-key]').forEach(inp => {
     const k = inp.dataset.key; if (!['__height', '__yaw', 'tilt'].includes(k)) return;
     const v = currentValue(ent, k);
-    inp.value = v;
+    inp.value = v; fillRange(inp);
     const lab = inp.parentElement.querySelector('.val'); if (lab) lab.textContent = inp._fmt ? inp._fmt(v) : v;
   });
 }
@@ -433,6 +458,24 @@ function renderField(ent, f) {
         oninput: e => { const v = +e.target.value; val.textContent = fmt(v); A.setParam(ent, f.key, v); if (ent.type === 'light') refreshOutlinerDots(); },
         onchange: () => { A.commit(); if (STRUCTURAL.has(f.key)) refreshInspector(); else updateInfoFields(ent); } });
       inp._fmt = fmt;
+      // 點數值可以直接輸入
+      val.classList.add('editable'); val.title = '點一下直接輸入數值';
+      val.addEventListener('click', ev => {
+        ev.preventDefault();
+        const ni = h('input', { type: 'number', class: 'val-input', value: inp.value, step: f.step, min: f.min, max: f.max });
+        let finished = false;
+        const done = ok => {
+          if (finished) return; finished = true;
+          if (ok && ni.value !== '' && !isNaN(+ni.value)) {
+            const v = Math.min(+f.max, Math.max(+f.min, +ni.value));
+            inp.value = v; inp.dispatchEvent(new Event('input')); inp.dispatchEvent(new Event('change'));
+          }
+          ni.replaceWith(val);
+        };
+        ni.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') done(true); if (e.key === 'Escape') done(false); });
+        ni.addEventListener('blur', () => done(true));
+        val.replaceWith(ni); ni.focus(); ni.select();
+      });
       const grad = f.gradient === 'kelvin' ? h('div', { class: 'range-grad', style: { background: `linear-gradient(90deg, ${[0, .25, .5, .75, 1].map(t => kelvinCss(f.min + (f.max - f.min) * t)).join(',')})` } })
         : f.gradient === 'hue' ? h('div', { class: 'range-grad', style: { background: 'linear-gradient(90deg, red, yellow, lime, cyan, blue, magenta, red)' } }) : null;
       return h('div', { class: 'field' }, h('label', {}, f.label, val), inp, grad, f.hint ? h('div', { class: 'hint' }, f.hint) : null);
@@ -568,7 +611,7 @@ function initPreviewUI() {
       legend.classList.toggle('hidden', pv.mode !== 1);
     }
     if (k === 'shot') download(pv.snapshot(), `預覽-${Date.now()}.png`);
-    if (k === 'size') { pip.classList.toggle('big'); sizePreview(); }
+    if (k === 'size') { pip.classList.toggle('big'); b.replaceChildren(icon(pip.classList.contains('big') ? 'minimize-2' : 'maximize-2', 15)); sizePreview(); }
     if (k === 'hide') { pip.classList.add('hidden'); $('#preview-show').classList.remove('hidden'); app.previewVisible = false; }
   }));
   $('#preview-show').addEventListener('click', () => { pip.classList.remove('hidden'); $('#preview-show').classList.add('hidden'); app.previewVisible = true; sizePreview(); app.markDirty(); });
@@ -581,7 +624,7 @@ export function refreshPreviewCams() {
   const active = app.activeCamera;
   sel.innerHTML = '';
   if (!cams.length) sel.append(h('option', {}, '（尚無相機，請從左側新增）'));
-  cams.forEach(c => sel.append(h('option', { value: c.id, selected: c === active }, `🎥 ${c.name}`)));
+  cams.forEach(c => sel.append(h('option', { value: c.id, selected: c === active }, c.name)));
   app.sizePreview?.();
 }
 
