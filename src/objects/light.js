@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { PhysicalSpotLight } from 'three-gpu-pathtracer';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { Entity, mat, markHelper } from '../core/entity.js';
 import { app } from '../core/app.js';
 import { FIXTURES, MODIFIERS, modifiersFor, STANDS, DIFFUSION } from '../data/gear.js';
@@ -32,7 +33,7 @@ const DEFAULTS = {
 
 const FLASH_POWERS = ['1/1', '1/2', '1/4', '1/8', '1/16', '1/32', '1/64', '1/128'];
 
-const darkMetal = () => mat(0x1d1f22, { roughness: 0.5, metalness: 0.6 });
+const darkMetal = () => mat(0x26282c, { roughness: 0.5, metalness: 0.2 });
 
 export class LightEntity extends Entity {
   constructor(data = {}) {
@@ -42,7 +43,9 @@ export class LightEntity extends Entity {
     if (!data.transform) this.root.position.set(1.5, 1.8, 1.5);
     this.stand = new THREE.Group(); this.stand.userData.keep = true;
     this.head = new THREE.Group(); this.head.userData.keep = true;
-    this.root.add(this.stand, this.head);
+    this.yoke = new THREE.Group(); this.yoke.userData.keep = true;
+    this.root.add(this.stand, this.yoke, this.head);
+    this._yokeDrop = 0.05;
     this._lastH = -1;
     this.output = { cd: 0, beam: 55, size: 0.1 };
     this.build();
@@ -66,6 +69,9 @@ export class LightEntity extends Entity {
     if (mod.beamOptions && !mod.beamOptions.includes(+p.beam)) p.beam = mod.beam;
 
     this.clearChildren(this.head);
+    this.clearChildren(this.yoke);
+    this.yoke.userData.keep = true;
+    this._yokeDrop = 0.05;
     if (this.light) { this.light.dispose?.(); }
     this.head.rotation.set(THREE.MathUtils.degToRad(p.tilt), 0, 0);
 
@@ -168,9 +174,57 @@ export class LightEntity extends Entity {
       add(new THREE.BoxGeometry(0.07, 0.12, 0.05), darkMetal(), [0, -0.09, -0.04]);
       return 0.002;
     }
-    // COB / 棚燈本體
-    add(new THREE.CylinderGeometry(0.08 * scale, 0.09 * scale, 0.26 * scale, 20), darkMetal(), [0, 0, -0.13 * scale], [Math.PI / 2, 0, 0]);
-    add(new THREE.TorusGeometry(0.13 * scale, 0.012, 6, 20, Math.PI), darkMetal(), [0, 0, -0.12 * scale], [0, Math.PI / 2, Math.PI]);
+    // COB / 棚燈本體：方形機身＋散熱鰭片＋Bowens 卡口＋U 型支架
+    const sc = scale;
+    const body = mat(0x45484e, { roughness: 0.5, metalness: 0.15 });
+    const trim = mat(0x1e2024, { roughness: 0.6, metalness: 0.1 });
+    const silver = mat(0xc9ced4, { roughness: 0.35, metalness: 0.35 });
+    const W = 0.19 * sc, H = 0.2 * sc, D = 0.2 * sc;
+    const zc = -0.035 * sc - D / 2;
+    if (fx.kind === 'flash') {
+      // 棚燈：圓筒機身
+      add(new THREE.CylinderGeometry(0.085 * sc, 0.085 * sc, D * 1.2, 28), body, [0, 0, zc - D * 0.1], [Math.PI / 2, 0, 0]);
+      add(new THREE.CylinderGeometry(0.087 * sc, 0.087 * sc, 0.012, 28), trim, [0, 0, zc - D * 0.7], [Math.PI / 2, 0, 0]);
+    } else {
+      add(new RoundedBoxGeometry(W, H, D, 3, 0.022 * sc), body, [0, 0, zc]);
+      // 後方散熱鰭片
+      const finD = 0.035 * sc, zf = zc - D / 2 - finD / 2 + 0.004;
+      for (let k = 0; k < 7; k++) {
+        const y = (-0.5 + (k + 0.5) / 7) * H * 0.82;
+        add(new THREE.BoxGeometry(W * 0.86, 0.008 * sc, finD), trim, [0, y, zf]);
+      }
+      add(new THREE.BoxGeometry(W * 0.9, H * 0.86, 0.006), trim, [0, 0, zc - D / 2 - finD + 0.004]);
+      // 側面通風條
+      [-1, 1].forEach(sx => {
+        for (let k = 0; k < 4; k++) add(new THREE.BoxGeometry(0.004, H * 0.55, 0.008 * sc), trim, [sx * (W / 2 + 0.001), 0, zc + D * 0.18 - k * 0.022 * sc]);
+      });
+      // 上方提把
+      add(new THREE.BoxGeometry(0.018 * sc, 0.018 * sc, D * 0.7), trim, [0, H / 2 + 0.028 * sc, zc]);
+      [-1, 1].forEach(sz => add(new THREE.BoxGeometry(0.016 * sc, 0.03 * sc, 0.016 * sc), trim, [0, H / 2 + 0.012 * sc, zc + sz * D * 0.33]));
+    }
+    // 前方 Bowens 卡口
+    add(new THREE.CylinderGeometry(0.078 * sc, 0.082 * sc, 0.035 * sc, 32), trim, [0, 0, -0.0175 * sc], [Math.PI / 2, 0, 0]);
+    add(new THREE.TorusGeometry(0.074 * sc, 0.006 * sc, 8, 32), silver, [0, 0, 0]);
+    add(new THREE.CircleGeometry(0.072 * sc, 32), mat(0x0c0d0f, { roughness: 0.9 }), [0, 0, -0.002]);
+    if (fx.kind !== 'flash') add(new THREE.CircleGeometry(0.03 * sc, 24), em, [0, 0, 0.001]);
+    // U 型支架（只跟著水平轉，不跟燈頭俯仰）
+    {
+      const yk = this.yoke;
+      const ym = mat(0x2a2c31, { roughness: 0.5, metalness: 0.15 });
+      const half = (fx.kind === 'flash' ? 0.085 * sc : W / 2) + 0.022;
+      const drop = (fx.kind === 'flash' ? 0.085 * sc : H / 2) + 0.055;
+      const dir = this.params.boom ? 1 : -1; // 有延伸桿時燈是吊掛的，支架朝上
+      const put = (geo, m2, pos, rot) => { const o = new THREE.Mesh(geo, m2); o.position.set(...pos); if (rot) o.rotation.set(...rot); o.userData.lightGear = true; o.castShadow = true; yk.add(o); };
+      [-1, 1].forEach(sx => {
+        put(new THREE.BoxGeometry(0.012, drop, 0.035), ym, [sx * half, dir * drop / 2, zc * 0.25]);
+        put(new THREE.CylinderGeometry(0.026, 0.026, 0.02, 20), trim, [sx * (half + 0.012), 0, zc * 0.25], [0, 0, Math.PI / 2]);
+        put(new THREE.CylinderGeometry(0.01, 0.01, 0.02, 12), silver, [sx * (half + 0.028), 0, zc * 0.25], [0, 0, Math.PI / 2]);
+      });
+      put(new THREE.BoxGeometry(half * 2 + 0.012, 0.012, 0.035), ym, [0, dir * drop, zc * 0.25]);
+      put(new THREE.CylinderGeometry(0.016, 0.016, 0.045, 16), trim, [0, dir * (drop + 0.025), zc * 0.25]);
+      this._yokeDrop = drop + 0.045;
+      this._yokeZ = zc * 0.25;
+    }
 
     const s = mod.size;
     switch (mod.shape) {
@@ -243,7 +297,7 @@ export class LightEntity extends Entity {
   updateStand() {
     const p = this.params;
     const h = this.root.position.y;
-    const key = `${h.toFixed(4)}|${p.stand}|${p.boom}|${p.boomLen}`;
+    const key = `${h.toFixed(4)}|${p.stand}|${p.boom}|${p.boomLen}|${this._yokeDrop}`;
     if (key === this._lastH) return;
     this._lastH = key;
     this.clearChildren(this.stand);
@@ -261,7 +315,8 @@ export class LightEntity extends Entity {
       this.stand.add(o);
     };
     const bz = p.boom ? -Math.max(0.3, p.boomLen) : 0; // 有延伸桿時燈架退到燈後方
-    const topY = p.boom ? 0.1 : -0.05;
+    const yd = this._yokeDrop ?? 0.05;
+    const topY = p.boom ? Math.max(0.1, yd + 0.04) : -yd;
     // 立柱
     rod(V(0, -h, bz), V(0, topY, bz), p.stand === 'cstand' ? 0.017 : 0.014);
     // 腳
@@ -283,7 +338,7 @@ export class LightEntity extends Entity {
     // 延伸桿＋配重沙袋
     if (p.boom) {
       rod(V(0, topY, bz - 0.55), V(0, topY, 0), 0.012);
-      rod(V(0, topY, 0), V(0, 0, 0), 0.01);
+      rod(V(0, topY, 0), V(0, yd, 0), 0.01);
       const bag = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.12, 0.26), mat(0x7a6a4f, { roughness: 1 }));
       bag.position.set(0, topY - 0.08, bz - 0.55); this.stand.add(bag);
     }

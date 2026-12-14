@@ -56,7 +56,7 @@ export function initUI(actions) {
   A = actions;
   hydrateIcons();
   // 操作提示：第一次操作畫面後縮成小圖示（滑過去再展開）
-  document.getElementById('main-canvas')?.addEventListener('pointerdown', () => setTimeout(() => document.getElementById('vp-hint')?.classList.add('mini'), 1500), { once: true });
+  document.getElementById('main-canvas')?.addEventListener('pointerdown', () => setTimeout(() => document.querySelectorAll('.vp-hint').forEach(el => el.classList.add('mini')), 1500), { once: true });
   // 範本
   const pm = $('#preset-menu');
   [...PRESETS].sort((a, b) => (b.id === 'empty') - (a.id === 'empty')).forEach(p => pm.append(h('button', { onclick: () => { if (confirm(`載入範本「${p.name}」？目前場景會被取代（可用復原找回）。`)) { A.loadProject(p.build()); A.commit(); toast('已載入範本：' + p.name); } } }, p.name, h('small', {}, p.desc))));
