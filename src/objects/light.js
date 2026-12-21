@@ -230,7 +230,7 @@ export class LightEntity extends Entity {
     switch (mod.shape) {
       case 'reflector':
       case 'barndoor': {
-        add(new THREE.CylinderGeometry(s / 2, 0.06, 0.13, 24, 1, true), mat(0xbfc3c8, { metalness: 0.9, roughness: 0.25, side: THREE.DoubleSide }), [0, 0, 0.065], [-Math.PI / 2, 0, 0]);
+        add(new THREE.CylinderGeometry(s / 2, 0.075, 0.13, 32, 1, true), mat(0xbfc3c8, { metalness: 0.6, roughness: 0.3, side: THREE.DoubleSide }), [0, 0, 0.065], [Math.PI / 2, 0, 0]);
         add(new THREE.CircleGeometry(0.05, 20), em, [0, 0, 0.01]);
         front = 0.13;
         if (mod.shape === 'barndoor') {
@@ -260,21 +260,34 @@ export class LightEntity extends Entity {
         add(new THREE.CircleGeometry(0.085, 24), em, [0, 0, 0.121]);
         front = 0.125; break;
       case 'dome': {
-        const d = mod.depth || 0.5;
+        // Lightdome：16 根傘骨撐出的深拋物面，外黑內銀，前方柔光布
+        const d = mod.depth || 0.5, R = s / 2, r0 = 0.085;
         const diff = this.params.diffusion || 'double';
+        const prof = (k) => { const pts = []; for (let i = 0; i <= 14; i++) { const t = i / 14; pts.push(new THREE.Vector2(r0 + (R * k - r0) * Math.pow(t, 0.62), d * t)); } return pts; };
+        const lathe = (k, m2) => { const o = add(new THREE.LatheGeometry(prof(k), 16, Math.PI / 16), m2, [0, 0, 0.004], [Math.PI / 2, 0, 0]); return o; };
+        lathe(1, mat(0x34363b, { roughness: 0.75, flatShading: true, side: THREE.DoubleSide }));
+        lathe(0.985, mat(0xc8ccd2, { roughness: 0.35, metalness: 0.5, flatShading: true, side: THREE.DoubleSide }));
+        // 傘骨
+        const rib = mat(0x121316, { roughness: 0.5 });
+        for (let k = 0; k < 16; k++) {
+          const ang = (k / 16) * Math.PI * 2 + Math.PI / 16;
+          const pts = prof(1.004).map(v => new THREE.Vector3(Math.sin(ang) * v.x, Math.cos(ang) * v.x, v.y + 0.004));
+          const tube = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 16, 0.0035, 5), rib);
+          tube.userData.lightGear = true; g.add(tube);
+        }
+        // 前框與後方 speedring
+        add(new THREE.TorusGeometry(R * 1.0, 0.007, 6, 48), mat(0x111214, { roughness: 0.7 }), [0, 0, d + 0.004]);
+        add(new THREE.CylinderGeometry(0.095, 0.095, 0.03, 24), mat(0x2a2c30, { roughness: 0.5 }), [0, 0, 0.02], [Math.PI / 2, 0, 0]);
         if (diff === 'none') {
-          // 沒柔光布：看得到銀色內襯與燈泡
-          const shell = add(new THREE.CylinderGeometry(s / 2, 0.08, d, 16, 1, true), mat(0x111111, { roughness: 0.9 }), [0, 0, d / 2], [-Math.PI / 2, 0, 0]);
-          shell.material.side = THREE.FrontSide;
-          add(new THREE.CylinderGeometry(s / 2 * 0.99, 0.079, d * 0.99, 16, 1, true), mat(0xd8dde2, { metalness: 0.85, roughness: 0.3, side: THREE.BackSide }), [0, 0, d / 2], [-Math.PI / 2, 0, 0]);
-          add(new THREE.CircleGeometry(0.05, 20), em, [0, 0, 0.02]);
+          add(new THREE.CircleGeometry(0.05, 20), em, [0, 0, 0.03]);
         } else {
-          add(new THREE.CylinderGeometry(s / 2, 0.08, d, 16, 1, true), mat(0x111111, { roughness: 0.9, side: THREE.DoubleSide }), [0, 0, d / 2], [-Math.PI / 2, 0, 0]);
-          add(new THREE.CircleGeometry(s / 2 * 0.98, 16), em, [0, 0, d]);
+          add(new THREE.CircleGeometry(R * 0.985, 48), em, [0, 0, d + 0.002]);
         }
         if (this.params.grid) {
-          const gridM = new THREE.MeshStandardMaterial({ color: 0x0a0a0a, transparent: true, opacity: 0.6, side: THREE.DoubleSide });
-          add(new THREE.CircleGeometry(s / 2, 16), gridM, [0, 0, d + 0.01]);
+          // 蜂巢：正面看得到透光，側面看較暗
+          const gridM = new THREE.MeshStandardMaterial({ color: 0x0a0a0a, transparent: true, opacity: 0.38, side: THREE.DoubleSide, depthWrite: false });
+          add(new THREE.CircleGeometry(R, 48), gridM, [0, 0, d + 0.012]);
+          add(new THREE.CylinderGeometry(R, R, 0.04, 48, 1, true), mat(0x101113, { roughness: 0.8, side: THREE.DoubleSide }), [0, 0, d + 0.024], [Math.PI / 2, 0, 0]);
         }
         front = d + 0.02; break;
       }

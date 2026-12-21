@@ -376,6 +376,18 @@ function applyShadowBudget() {
   app.shadowBudget = { used: Math.min(max, list.length), wanted: list.length, max };
 }
 
+// 編輯視窗是依真實曝光算圖，燈面發光要換算成「看得出亮著」的亮度
+function boostGlow(ex) {
+  const saved = [];
+  for (const en of app.entities) {
+    const m = en.type === 'light' ? en.emissiveMat : null;
+    if (!m || !m.userData.glow) continue;
+    saved.push([m, m.emissiveIntensity]);
+    m.emissiveIntensity = Math.min(1.6, m.userData.glow * 0.3) / ex;
+  }
+  return () => saved.forEach(([m, v]) => { m.emissiveIntensity = v; });
+}
+
 function editorExposure() {
   const cam = app.activeCamera;
   if (app.settings.editorExposure === 'camera' && cam) return exposureScale(cam.params.aperture, cam.params.shutter, cam.params.iso, cam.params.nd);
@@ -429,7 +441,9 @@ function loop() {
     const cam = app.viewMode === 'top' ? ortho : persp;
     if (app.viewMode === 'top') room.walls.ceiling && (room.walls.ceiling.visible = false);
     room.autoHide(app.viewMode === 'top' ? new THREE.Vector3(0, 100, 0) : persp.position, app.settings.autoHideWalls || app.viewMode === 'top');
+    const unglow = boostGlow(ex);
     renderer.render(scene, cam);
+    unglow();
   }
 
   // 相機預覽
