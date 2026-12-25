@@ -14,6 +14,7 @@ import { exposureScale } from './utils/photo.js';
 import { idbGet, idbSet } from './utils/files.js';
 import { initUI, refreshInspector, refreshOutliner, refreshMeter, toast } from './ui.js';
 import { PRESETS } from './presets.js';
+import { openStart } from './guide.js';
 import { initMobile, isMobile } from './mobile.js';
 
 const FACTORY = { light: LightEntity, camera: CameraEntity, person: PersonEntity, prop: PropEntity };
@@ -84,14 +85,23 @@ const preview = new Preview(document.getElementById('preview-canvas'));
 app.preview = preview;
 
 // ---------- 實體管理 ----------
-export function addEntity(type, data = {}, { select = true, silent = false } = {}) {
+/** 同名時自動編號，清單才分得出是哪一個 */
+function uniqueName(name) {
+  const base = name.replace(/ \d+$/, ''), used = new Set(app.entities.map(e => e.name));
+  if (!used.has(name)) return name;
+  let n = 2; while (used.has(`${base} ${n}`)) n++;
+  return `${base} ${n}`;
+}
+
+export function addEntity(type, data = {}, { select = true, silent = false, record = true } = {}) {
   const E = FACTORY[type];
   const ent = new E(data);
+  if (!silent) ent.name = ent.root.name = uniqueName(ent.name);
   app.entities.push(ent);
   scene.add(ent.root);
   if (type === 'camera' && !app.activeCameraId) app.activeCameraId = ent.id;
   if (select) selectEntity(ent);
-  if (!silent) { commit(); refreshOutliner(); }
+  if (!silent) { if (record) commit(); refreshOutliner(); }
   app.dirtyMeter = true; app.markDirty();
   return ent;
 }
@@ -104,12 +114,12 @@ export function removeEntity(ent) {
   app.entities = app.entities.filter(e => e !== ent);
   if (app.activeCameraId === ent.id) app.activeCameraId = app.entities.find(e => e.type === 'camera')?.id || null;
   commit(); refreshOutliner(); app.dirtyMeter = true; app.markDirty();
+  toast(`已刪除「${ent.name}」`, 6000, { label: '復原', fn: undo });
 }
 
 export function duplicateEntity(ent) {
   if (!ent) return;
   const d = ent.serialize(); delete d.id;
-  d.name = ent.name + ' 複本';
   d.transform.p[0] += 0.4; d.transform.p[2] += 0.4;
   return addEntity(ent.type, d);
 }
@@ -331,7 +341,7 @@ function resize() {
 new ResizeObserver(resize).observe(viewport);
 
 let lastMeter = 0, lastBounce = 0;
-const clock = new THREE.Clock();
+const clock = new THREE.Clock(), _wall = new THREE.Color();
 function updateBounces() {
   const lights = app.entities.filter(e => e.type === 'light' && e.params.on);
   // 窗光 / 實用燈也能打到反光板（V-Flat 補窗光是最常見的用法）
@@ -422,7 +432,10 @@ function loop() {
   const ex = editorExposure();
   renderer.toneMappingExposure = ex;
   workLight.visible = app.settings.workLight && app.viewMode !== 'camera';
-  workLight.intensity = 0.12 * Math.PI / ex;
+  // 牆面越深、工作燈越亮，暗棚也看得到擺設
+  _wall.set(room.params.wallColor);
+  const lum = 0.2126 * _wall.r + 0.7152 * _wall.g + 0.0722 * _wall.b;
+  workLight.intensity = (0.26 + 0.9 * Math.max(0, 0.5 - lum)) * Math.PI / ex;
   room.grid.visible = app.settings.showGrid;
   const w = viewport.clientWidth, h = viewport.clientHeight;
   renderer.setScissorTest(false);
@@ -476,7 +489,7 @@ canvas.addEventListener('pointerup', e => {
   const touch = e.pointerType !== 'mouse';
   if (Math.hypot(e.clientX - down.x, e.clientY - down.y) > (touch ? 12 : 4)) return;
   if (tc.dragging || tc.axis || downAxis) return;
-  if (app.viewMode === 'camera') return;
+  if (app.viewMode === 'camera') return toast('鏡頭視角只能看畫面，切回「3D」就能選物件', 4000, { label: '切回 3D', fn: () => setViewMode('persp') });
   if (touch) {
     // 觸控沒有可靠的 dblclick：自己判斷「連點兩下」
     const now = performance.now();
@@ -525,7 +538,12 @@ window.addEventListener('keyup', e => { if (e.code === 'Space') { setSpacePan(fa
 window.addEventListener('blur', () => setSpacePan(false));
 
 window.addEventListener('keydown', e => {
-  if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
+  // 視窗開著時，快捷鍵不能動到後面的場景
+  const dialogs = document.querySelectorAll('.modal-bg');
+  if (dialogs.length) { if (e.key === 'Escape') dialogs[dialogs.length - 1]._close?.(); return; }
+  // 滑桿、開關、顏色不需要打字，拉完之後快捷鍵要能繼續用
+  const act = document.activeElement;
+  if (['TEXTAREA', 'SELECT'].includes(act?.tagName) || (act?.tagName === 'INPUT' && !['range', 'checkbox', 'color'].includes(act.type))) return;
   if (e.code === 'Space') {
     e.preventDefault();
     if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur?.();
@@ -543,6 +561,7 @@ window.addEventListener('keydown', e => {
     case 'Delete': case 'Backspace': if (app.selected) { if (app.selected.locked) toast('這個物件已鎖定，先解鎖才能刪除'); else removeEntity(app.selected); } break;
     case 'l': case 'L': if (app.selected) { setLocked(app.selected, !app.selected.locked); toast(app.selected.locked ? '🔒 已鎖定位置' : '🔓 已解鎖'); } break;
     case 'Escape': selectEntity(null); break;
+    case '?': document.querySelector('[data-action="help"]').click(); break;
     case '1': setViewMode('persp'); break;
     case '2': setViewMode('top'); break;
     case '3': setViewMode('camera'); break;
@@ -551,6 +570,7 @@ window.addEventListener('keydown', e => {
 
 // ---------- 啟動 ----------
 async function boot() {
+  app.showInspector = showInspector;
   initMobile();
   initUI({ setLocked, clampToRoom, showInspector, addEntity, removeEntity, duplicateEntity, selectEntity, setParam, applyGizmoMode, setViewMode, undo, redo, commit, serializeProject, loadProject, cameraFromView, focusSelected, refreshAllLights, hideHelpers, restoreHelpers, ortho, persp, controls });
   let loaded = false;
@@ -562,6 +582,7 @@ async function boot() {
   history.stack = []; history.index = -1; commit();
   resize();
   loop();
+  if (!loaded) openStart({ first: true });
 }
 boot();
 

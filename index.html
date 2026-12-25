@@ -31,23 +31,33 @@
         <button class="tb icon" data-action="undo" title="復原 (⌘Z)"><i data-lucide="undo-2"></i></button>
         <button class="tb icon" data-action="redo" title="重做 (⇧⌘Z)"><i data-lucide="redo-2"></i></button>
       </div>
-      <div class="tb-group">
+      <div class="tb-group tb-out">
         <button class="tb" data-action="diagram"><i data-lucide="map"></i><span>燈位圖</span></button>
         <button class="tb" data-action="gearlist"><i data-lucide="clipboard-list"></i><span>器材清單</span></button>
       </div>
       <span class="spacer"></span>
       <button class="tb cta" data-action="pathtrace"><i data-lucide="sparkles"></i><span class="lbl-full">物理光追渲染</span><span class="lbl-short">光追</span></button>
       <button class="tb cta2" data-action="ai-render"><i data-lucide="wand-2"></i><span class="lbl-full">AI 寫實渲染</span><span class="lbl-short">AI</span></button>
-      <div class="tb-group">
+      <div class="tb-group tb-set">
         <button class="tb icon" data-action="settings" title="設定"><i data-lucide="settings"></i></button>
-        <button class="tb icon" data-action="help" title="說明"><i data-lucide="circle-help"></i></button>
+        <button class="tb icon" data-action="help" title="使用說明與快捷鍵 (?)"><i data-lucide="circle-help"></i></button>
+      </div>
+      <div class="menu more">
+        <button class="tb"><i data-lucide="ellipsis"></i><span>更多</span></button>
+        <div class="dropdown">
+          <button data-action="diagram"><i data-lucide="map"></i>燈位圖</button>
+          <button data-action="gearlist"><i data-lucide="clipboard-list"></i>器材清單</button>
+          <hr />
+          <button data-action="settings"><i data-lucide="settings"></i>設定</button>
+          <button data-action="help"><i data-lucide="circle-help"></i>使用說明</button>
+        </div>
       </div>
     </nav>
   </header>
 
   <div id="layout">
     <aside id="left" class="panel">
-      <div class="sheet-head"><b>素材庫</b><button class="sheet-close" aria-label="收起"><i data-lucide="x"></i></button></div>
+      <div class="sheet-head"><b>加入與空間</b><button class="sheet-close" aria-label="收起"><i data-lucide="x"></i></button></div>
       <div class="tabs" id="lib-tabs">
         <button data-tab="room" class="active"><i data-lucide="home"></i><span>空間</span></button>
         <button data-tab="props"><i data-lucide="armchair"></i><span>道具</span></button>
@@ -62,24 +72,29 @@
       <canvas id="main-canvas"></canvas>
       <div class="vp-toolbar">
         <div class="group">
-          <button data-view="persp" class="active" title="透視 (1)"><i data-lucide="rotate-3d"></i><span>透視</span></button>
-          <button data-view="top" title="俯視 (2)"><i data-lucide="arrow-down-to-line"></i><span>俯視</span></button>
-          <button data-view="camera" title="相機視角 (3)"><i data-lucide="video"></i><span>相機</span></button>
+          <button data-view="persp" class="active" title="自由旋轉的 3D 視角 (1)"><i data-lucide="rotate-3d"></i><span>3D</span></button>
+          <button data-view="top" title="從正上方看，適合排位置 (2)"><i data-lucide="arrow-down-to-line"></i><span>俯視</span></button>
+          <button data-view="camera" title="從相機的鏡頭看出去 (3)"><i data-lucide="video"></i><span>鏡頭</span></button>
         </div>
         <div class="group">
-          <button data-gizmo="translate" class="active" title="移動 (W)"><i data-lucide="move"></i><span>移動</span></button>
-          <button data-gizmo="rotate" title="旋轉 (E)"><i data-lucide="rotate-cw"></i><span>旋轉</span></button>
+          <button data-gizmo="translate" class="active" title="拖曳箭頭移動物件 (W)"><i data-lucide="move"></i><span>移動</span></button>
+          <button data-gizmo="rotate" title="拖曳圓環旋轉物件 (E)"><i data-lucide="rotate-cw"></i><span>旋轉</span></button>
         </div>
-        <div class="group toggles">
-          <button data-toggle="snap" title="吸附 10cm / 15°"><i data-lucide="magnet"></i></button>
-          <button data-toggle="showBeams" title="顯示光束"><i data-lucide="flashlight"></i></button>
-          <button data-toggle="autoHideWalls" title="剖面：自動隱藏擋住視線的牆"><i data-lucide="scissors"></i></button>
-          <button data-toggle="showGrid" title="地面格線"><i data-lucide="grid-3x3"></i></button>
-          <button data-toggle="workLight" title="編輯工作燈（只照亮 3D 編輯視窗，不影響預覽與渲染）"><i data-lucide="sun"></i></button>
+        <div class="group">
+          <button data-toggle="snap" title="移動以 10cm、旋轉以 15° 為一格"><i data-lucide="magnet"></i><span>吸附</span></button>
+          <div class="view-opts">
+            <button id="view-opts-btn" aria-expanded="false"><i data-lucide="eye"></i><span>顯示</span></button>
+            <div class="opts-pop">
+              <button data-toggle="showBeams"><span><b>燈光範圍</b><small>顯示每盞燈照射的角度</small></span></button>
+              <button data-toggle="autoHideWalls"><span><b>自動隱藏牆面</b><small>擋住視線的牆會先消失</small></span></button>
+              <button data-toggle="showGrid"><span><b>地面格線</b><small>一格 1 公尺</small></span></button>
+              <button data-toggle="workLight"><span><b>工作燈</b><small>只照亮編輯畫面，不影響預覽和渲染</small></span></button>
+            </div>
+          </div>
         </div>
       </div>
-      <div class="vp-hint" id="vp-hint"><i data-lucide="keyboard"></i><span>左鍵旋轉・空白鍵＋拖曳平移・滾輪縮放・雙擊看數值・W 移動 E 旋轉 L 鎖定 F 聚焦 Del 刪除 ⌘D 複製</span></div>
-      <div class="vp-hint touch">單指旋轉・雙指縮放／平移・點一下選取・連點兩下看數值</div>
+      <div class="vp-hint" id="vp-hint"><i data-lucide="keyboard"></i><span>拖曳轉視角・滾輪縮放・空白鍵＋拖曳平移・點物件來調整・按 ? 看快捷鍵</span></div>
+      <div class="vp-hint touch">單指轉視角・雙指縮放和平移・點物件來調整</div>
 
       <div id="preview" class="pip">
         <div class="pip-head">
@@ -122,7 +137,7 @@
   </div>
 
   <nav id="mobile-bar">
-    <button data-sheet="left"><i data-lucide="box"></i><span>素材</span></button>
+    <button data-sheet="left"><i data-lucide="plus"></i><span>加入</span></button>
     <button data-sheet="right"><i data-lucide="sliders-horizontal"></i><span>屬性</span></button>
     <button data-mb="preview"><i data-lucide="video"></i><span>預覽</span></button>
     <button data-action="undo"><i data-lucide="undo-2"></i><span>復原</span></button>

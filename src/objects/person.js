@@ -295,10 +295,19 @@ export class PersonEntity extends Entity {
       [-1, 1].forEach(x => { const s = new THREE.Mesh(new THREE.SphereGeometry(0.05, 16, 12), skin); s.scale.set(1.15 * bw, 0.75, 0.9); s.position.set(x * (shoulderW - 0.03), 0.14, -0.005); chest.add(s); });
     }
     if (p.top === 'suit') { // 西裝：V 領內搭白襯衫
-      const [, , bf, , z] = sampleProfile(T, 0.39);
-      const v = new THREE.Shape(); v.moveTo(-0.045, 0.2); v.lineTo(0.045, 0.2); v.lineTo(0, 0.07); v.closePath();
-      const shirt = mesh(new THREE.ShapeGeometry(v), fabric('#f3f3f1', { roughness: 0.6 }), chest);
-      shirt.position.set(0, 0, bf + z + 0.003); shirt.rotation.x = -0.18;
+      // 貼著胸口曲面的 V 形，才不會陷進身體或浮在外面
+      const pos = [], idx = [], ROWS = 14, COLS = 8, y0 = 0.33, y1 = 0.472;
+      for (let i = 0; i <= ROWS; i++) {
+        const y = y0 + (y1 - y0) * i / ROWS, half = 0.044 * i / ROWS, [ax, bf, , z] = sampleProfile(T, y);
+        for (let j = 0; j <= COLS; j++) {
+          const x = half * (j / COLS * 2 - 1);
+          pos.push(x, y - 0.26, bf * Math.pow(Math.max(0, 1 - Math.pow(Math.abs(x) / ax, N)), 1 / N) + z + 0.003);
+          if (i < ROWS && j < COLS) { const q = i * (COLS + 1) + j, r = q + COLS + 1; idx.push(q, q + 1, r, q + 1, r + 1, r); }
+        }
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+      mesh(g, fabric('#f3f3f1', { roughness: 0.6 }), chest);
     }
     if (p.top === 'hoodie') {
       const hood = new THREE.Mesh(new THREE.TorusGeometry(0.075, 0.03, 10, 24), topM);

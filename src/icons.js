@@ -1,5 +1,6 @@
 // 介面圖示（Lucide，線條風格）：只打包用到的圖示
 import {
+  Check, Ellipsis, Search,
   createIcons, createElement,
   FolderOpen, LayoutTemplate, Undo2, Redo2, Map, ClipboardList, Sparkles, Wand2, Settings, CircleHelp,
   Box, Armchair, Lightbulb, Camera, User, Rotate3d, ArrowDownToLine, Video, Move, RotateCw, Magnet,
@@ -9,6 +10,7 @@ import {
 } from 'lucide';
 
 export const ICONS = {
+  Check, Ellipsis, Search,
   FolderOpen, LayoutTemplate, Undo2, Redo2, Map, ClipboardList, Sparkles, Wand2, Settings, CircleHelp,
   Box, Armchair, Lightbulb, Camera, User, Rotate3d, ArrowDownToLine, Video, Move, RotateCw, Magnet,
   Flashlight, Scissors, Grid3x3, Sun, Gauge, Layers, SlidersHorizontal, X, ChevronDown, Eye, EyeOff,

@@ -54,7 +54,7 @@ export const PRESETS = [
         light('主光 600D＋小Lightdome', [0, 2.4, 1.2], [0, 1.2, 0], { fixture: 'aputure-600d', modifier: 'dome-s', dimmer: 35 }),
         prop('reflector', [0, 0.75, 0.55], Math.PI, { surface: 'silver', w: 0.8 }, '銀色反光板'),
         light('背景光 120d', [0.6, 0.4, -1.1], [0, 1.0, -1.8], { fixture: 'aputure-120d2', modifier: 'reflector', dimmer: 30 }),
-        camera('主機位', [0, 1.15, 2.4], [0, 1.1, 0], { body: 'sony-a7s3', lens: 'sony-90-macro', focal: 90, aperture: 4, shutter: 1 / 125, iso: 800, wb: 5600, aspect: '4:5' })
+        camera('主機位', [0, 1.15, 2.4], [0, 1.1, 0], { body: 'sony-a7s3', lens: 'sony-90-macro', focal: 90, aperture: 4, shutter: 1 / 125, iso: 200, wb: 5600, aspect: '4:5' })
       ]
     })
   },

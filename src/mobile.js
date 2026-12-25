@@ -19,7 +19,9 @@ export function initMobile() {
   app.closeSheets = () => setSheet(null);
 
   bar.querySelectorAll('[data-sheet]').forEach(b => b.addEventListener('click', () => {
-    setSheet(app.openSheetName === b.dataset.sheet ? null : b.dataset.sheet);
+    const open = app.openSheetName === b.dataset.sheet;
+    if (!open && b.dataset.sheet === 'right' && app.selected) return app.showInspector();
+    setSheet(open ? null : b.dataset.sheet);
   }));
   document.querySelectorAll('.sheet-close').forEach(b => b.addEventListener('click', () => setSheet(null)));
 
